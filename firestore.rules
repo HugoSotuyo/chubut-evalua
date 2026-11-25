@@ -1,10 +1,10 @@
-
 rules_version = '2';
 
 service cloud.firestore {
   match /databases/{database}/documents {
+    // Modo de prueba extendido por 60 días (válido hasta el 15 de enero de 2027)
     match /{document=**} {
-      allow read, write: if true;
+      allow read, write: if request.time < timestamp.date(2027, 1, 15);
     }
   }
 }

@@ -21,8 +21,9 @@ import { useToast } from "@/hooks/use-toast"
 import { useRouter } from "next/navigation"
 import { useExams } from "@/context/exams-context"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
-import { useState } from "react"
+import { useState, useEffect } from "react"
 import { useSettings } from "@/context/settings-context"
+import { useAuth } from "@/context/auth-context"
 
 const questionSchema = z.object({
   consigna: z.string().min(1, "La consigna es requerida."),
@@ -54,9 +55,10 @@ const fileToDataUrl = (file: File): Promise<string> => {
 };
 
 export default function CrearExamenPage() {
-  const { toast } = useToast()
-  const router = useRouter()
-  const { addExam } = useExams()
+  const { user } = useAuth();
+  const { toast } = useToast();
+  const router = useRouter();
+  const { addExam } = useExams();
   const { settings } = useSettings();
   const [isSubmitting, setIsSubmitting] = useState(false);
 
@@ -65,11 +67,17 @@ export default function CrearExamenPage() {
     defaultValues: {
       tema: "",
       titulo: "",
-      grade: "",
+      grade: user?.role === 'Docente' && user.grade ? user.grade : "",
       fechaCarga: new Date(),
       questions: [{ consigna: "", respuesta: "", puntaje: settings.defaultScore, allowedScores: "" }],
     },
-  })
+  });
+
+  useEffect(() => {
+    if (user?.role === 'Docente' && user.grade && !form.getValues('grade')) {
+      form.setValue('grade', user.grade);
+    }
+  }, [user, form]);
 
   const { fields, append, remove } = useFieldArray({
     control: form.control,

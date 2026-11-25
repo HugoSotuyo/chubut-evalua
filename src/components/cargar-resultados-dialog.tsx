@@ -86,7 +86,7 @@ export function CargarResultadosDialog({ student, isOpen, onOpenChange }: Cargar
             const getExamYear = (e: any) => e.schoolYear || e.created?.slice(0, 4) || "2024";
 
             if (user?.role === 'Docente') {
-                filtered = exams.filter(e => e.status === 'Cerrado' && e.grade === user.grade && getExamYear(e) === studentYear);
+                filtered = exams.filter(e => (e.status === 'Cerrado' || e.status === 'Abierto') && e.grade === user.grade && getExamYear(e) === studentYear);
             } else {
                 filtered = exams.filter(e => e.status === 'Abierto' && getExamYear(e) === studentYear);
             }

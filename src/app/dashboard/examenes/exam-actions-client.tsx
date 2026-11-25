@@ -77,7 +77,7 @@ export function ExamActionsClient({ exam, userRole, onEdit, onViewExam }: ExamAc
     document.body.removeChild(link);
   };
 
-  const userCanManage = userRole === 'Evaluador' || userRole === 'Administrador' || userRole === 'Referente';
+  const userCanManage = userRole === 'Evaluador' || userRole === 'Administrador' || userRole === 'Referente' || userRole === 'Docente';
 
   return (
     <>

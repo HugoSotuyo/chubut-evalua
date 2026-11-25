@@ -192,7 +192,7 @@ export default function AnalisisPage() {
         let examsToShow = allExams;
 
         if (user?.role === 'Docente' && user.grade) {
-            examsToShow = allExams.filter(e => e.grade === user.grade && e.status === 'Cerrado');
+            examsToShow = allExams.filter(e => e.grade === user.grade);
         }
 
         if (filters.grade !== 'all') {

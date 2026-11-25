@@ -152,7 +152,7 @@ export default function ExamenesPage() {
     }
 
     if (user.role === 'Docente') {
-        exams = exams.filter(exam => exam.grade === user.grade && exam.status === 'Cerrado');
+        exams = exams.filter(exam => exam.grade === user.grade);
     }
     if (user.role === 'Director') {
         exams = exams.filter(exam => exam.status === 'Cerrado');
@@ -262,7 +262,7 @@ export default function ExamenesPage() {
     return <div>Cargando...</div>;
   }
 
-  const userCanCreateExams = user.role === 'Evaluador' || user.role === 'Referente';
+  const userCanCreateExams = user.role === 'Evaluador' || user.role === 'Referente' || user.role === 'Docente';
 
   return (
     <>
