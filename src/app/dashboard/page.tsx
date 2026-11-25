@@ -22,12 +22,6 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
-import {
-  ChartContainer,
-  ChartTooltip,
-  ChartTooltipContent,
-} from "@/components/ui/chart"
-import { Bar, BarChart, CartesianGrid, XAxis, YAxis, LabelList } from "recharts"
 import { RoleIcon } from "@/components/role-icon";
 import { useUsers } from "@/context/users-context";
 import { useStudents } from "@/context/students-context";
@@ -37,6 +31,7 @@ import { useAuth } from "@/context/auth-context";
 import { useSettings } from "@/context/settings-context";
 import { useSchools } from "@/context/schools-context";
 import { ViewExamDialog } from "./examenes/view-exam-dialog";
+import { GradeDistributionCard } from "./grade-distribution-card";
 import type { Exam } from "@/lib/types";
 
 export default function Dashboard() {
@@ -170,31 +165,6 @@ export default function Dashboard() {
         }).sort((a, b) => b.totalStudents - a.totalStudents || b.exam.created.localeCompare(a.exam.created));
     }, [isOverviewRole, filteredData.exams, filteredData.results]);
 
-    const performanceByGrade = useMemo(() => {
-        const gradeData: Record<string, { totalScore: number, count: number }> = {};
-        
-        filteredData.results.forEach(result => {
-            const grade = result.grade || 'Sin Grado';
-            if (!gradeData[grade]) {
-                gradeData[grade] = { totalScore: 0, count: 0 };
-            }
-            gradeData[grade].totalScore += result.score;
-            gradeData[grade].count += 1;
-        });
-
-        return Object.entries(gradeData).map(([grade, data]) => ({
-            name: grade,
-            Rendimiento: data.count > 0 ? data.totalScore / data.count : 0,
-        })).sort((a, b) => a.name.localeCompare(b.name));
-    }, [filteredData.results]);
-    
-    const chartConfig = {
-        Rendimiento: {
-          label: "Rendimiento",
-          color: "hsl(var(--chart-1))",
-        },
-    }
-
     if (!user) return <div>Cargando...</div>
 
   return (
@@ -260,52 +230,13 @@ export default function Dashboard() {
         </div>
 
         <div className="grid gap-4 md:gap-8 lg:grid-cols-2 xl:grid-cols-3">
-          <Card className="xl:col-span-2">
-            <CardHeader className="flex flex-row items-center">
-              <div className="grid gap-2">
-                <CardTitle>Rendimiento General por Grado</CardTitle>
-                <CardDescription>
-                  Promedio de rendimiento en el ciclo lectivo actual.
-                </CardDescription>
-              </div>
-              <Button asChild size="sm" className="ml-auto gap-1">
-                <Link href="/dashboard/analisis">
-                  Ver Análisis Detallado
-                  <ArrowUpRight className="h-4 w-4" />
-                </Link>
-              </Button>
-            </CardHeader>
-            <CardContent>
-                <ChartContainer config={chartConfig} className="min-h-[300px] w-full">
-                     <BarChart accessibilityLayer data={performanceByGrade}>
-                        <CartesianGrid vertical={false} />
-                        <XAxis
-                            dataKey="name"
-                            tickLine={false}
-                            tickMargin={10}
-                            axisLine={false}
-                        />
-                         <YAxis
-                            tickLine={false}
-                            axisLine={false}
-                            tickMargin={10}
-                            domain={[0, 100]}
-                            unit="%"
-                        />
-                        <ChartTooltip content={<ChartTooltipContent />} />
-                        <Bar dataKey="Rendimiento" fill="hsl(var(--chart-1))" radius={8}>
-                            <LabelList
-                                position="top"
-                                offset={12}
-                                className="fill-foreground"
-                                fontSize={12}
-                                formatter={(value: number) => `${value.toFixed(0)}%`}
-                            />
-                        </Bar>
-                    </BarChart>
-                </ChartContainer>
-            </CardContent>
-          </Card>
+          <GradeDistributionCard
+            students={filteredData.students}
+            results={filteredData.results}
+            exams={filteredData.exams}
+            user={user}
+            approvalThreshold={settings.approvalThreshold ?? 60}
+          />
 
           {/* Tarjeta de Estadisticas de Examenes (Evaluador, Administrador, Referente) vs Resultados Recientes (Director, Docente) */}
           {isOverviewRole ? (
