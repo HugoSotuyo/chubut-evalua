@@ -116,3 +116,39 @@ export type SystemSettings = {
     scoreStep: number;
     schoolYears?: string[];
 };
+
+export type ObservationType =
+  | "Inasistencia"
+  | "Tardanza"
+  | "Acta"
+  | "Observación Pedagógica"
+  | "Convivencia"
+  | "Felicitación"
+  | "Reunión con Padres";
+
+export type ObservationStatus =
+  | "Pendiente de conversar"
+  | "Tratado con familia"
+  | "Informativo";
+
+export type StudentObservation = {
+  id: string;
+  studentId: string;
+  studentName: string;
+  school: string;
+  grade: string;
+  course: string;
+  schoolYear: string;
+  type: ObservationType;
+  date: string; // YYYY-MM-DD
+  title?: string; // ej. N° de Acta, Tutor presente, o asunto breve
+  description: string;
+  justified?: boolean; // Para Inasistencia / Tardanza
+  halfDay?: boolean; // Media falta para Inasistencia
+  followUpStatus: ObservationStatus;
+  authorId: string;
+  authorName: string;
+  authorRole: UserRole;
+  createdAt: string; // ISO string
+  updatedAt?: string;
+};

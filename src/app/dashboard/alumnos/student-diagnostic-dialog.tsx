@@ -35,6 +35,7 @@ import {
   X,
   Target,
   GraduationCap,
+  ClipboardList,
 } from "lucide-react";
 import type { Student, Exam, Result } from "@/lib/types";
 
@@ -46,6 +47,8 @@ interface StudentDiagnosticDialogProps {
   allExams: Exam[];
   initialMateria?: string;
   approvalThreshold?: number;
+  onOpenObservations?: (student: Student) => void;
+  observationsCount?: number;
 }
 
 export type StudentQuestionStat = {
@@ -68,6 +71,8 @@ export function StudentDiagnosticDialog({
   allExams,
   initialMateria,
   approvalThreshold = 60,
+  onOpenObservations,
+  observationsCount = 0,
 }: StudentDiagnosticDialogProps) {
   const [selectedResultId, setSelectedResultId] = useState<string>("");
   const [sortBy, setSortBy] = useState<"index" | "difficulty-desc" | "difficulty-asc">("difficulty-desc");
@@ -254,29 +259,49 @@ export function StudentDiagnosticDialog({
               </DialogDescription>
             </div>
 
-            {/* Selector de Examen si el alumno tiene evaluaciones */}
-            {candidateResults.length > 0 && (
-              <div className="w-full sm:w-72 shrink-0">
-                <Label htmlFor="select-exam" className="text-xs font-medium text-muted-foreground mb-1 block">
-                  Examen Evaluado ({candidateResults.length})
-                </Label>
-                <Select value={selectedResultId} onValueChange={setSelectedResultId}>
-                  <SelectTrigger id="select-exam" className="h-9 text-xs">
-                    <SelectValue placeholder="Seleccionar evaluación" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {candidateResults.map((res) => {
-                      const ex = examMap.get(res.examId) || examMap.get(res.examName);
-                      return (
-                        <SelectItem key={res.id} value={res.id} className="text-xs">
-                          {res.examName} {ex?.tema ? `(${ex.tema})` : ""} - {res.score.toFixed(0)}%
-                        </SelectItem>
-                      );
-                    })}
-                  </SelectContent>
-                </Select>
-              </div>
-            )}
+            <div className="flex flex-col sm:items-end gap-2 shrink-0">
+              {onOpenObservations && (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  onClick={() => onOpenObservations(student)}
+                  className="w-full sm:w-auto border-primary/40 hover:bg-primary/5 hover:text-primary"
+                >
+                  <ClipboardList className="mr-1.5 h-4 w-4 text-primary" />
+                  <span>Observaciones y Asistencia</span>
+                  {observationsCount > 0 && (
+                    <Badge variant="secondary" className="ml-2 text-[10px] px-1.5 py-0">
+                      {observationsCount}
+                    </Badge>
+                  )}
+                </Button>
+              )}
+
+              {/* Selector de Examen si el alumno tiene evaluaciones */}
+              {candidateResults.length > 0 && (
+                <div className="w-full sm:w-72 shrink-0">
+                  <Label htmlFor="select-exam" className="text-xs font-medium text-muted-foreground mb-1 block">
+                    Examen Evaluado ({candidateResults.length})
+                  </Label>
+                  <Select value={selectedResultId} onValueChange={setSelectedResultId}>
+                    <SelectTrigger id="select-exam" className="h-9 text-xs">
+                      <SelectValue placeholder="Seleccionar evaluación" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {candidateResults.map((res) => {
+                        const ex = examMap.get(res.examId) || examMap.get(res.examName);
+                        return (
+                          <SelectItem key={res.id} value={res.id} className="text-xs">
+                            {res.examName} {ex?.tema ? `(${ex.tema})` : ""} - {res.score.toFixed(0)}%
+                          </SelectItem>
+                        );
+                      })}
+                    </SelectContent>
+                  </Select>
+                </div>
+              )}
+            </div>
           </div>
         </div>
 

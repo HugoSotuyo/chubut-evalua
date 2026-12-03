@@ -72,6 +72,17 @@ export async function deleteStudent(studentId: string) {
     const db = getDb();
     const studentRef = doc(db, "students", studentId);
     await deleteDoc(studentRef);
+
+    // Also remove observations associated with this student
+    const obsRef = collection(db, "studentObservations");
+    const obsSnap = await getDocs(obsRef);
+    const obsDeletePromises: Promise<any>[] = [];
+    obsSnap.forEach((docSnap) => {
+        if (docSnap.data()?.studentId === studentId) {
+            obsDeletePromises.push(deleteDoc(doc(db, "studentObservations", docSnap.id)));
+        }
+    });
+    await Promise.all(obsDeletePromises);
 }
 
 export async function deleteStudentsByYear(schoolYear: string): Promise<{ deletedCount: number }> {
@@ -101,6 +112,18 @@ export async function deleteStudentsByYear(schoolYear: string): Promise<{ delete
         }
     });
     await Promise.all(resultsDeletePromises);
+
+    // Also remove student observations belonging to this school year
+    const obsRef = collection(db, "studentObservations");
+    const obsSnap = await getDocs(obsRef);
+    const obsDeletePromises: Promise<any>[] = [];
+    obsSnap.forEach((docSnap) => {
+        const data = docSnap.data();
+        if ((data.schoolYear || '') === schoolYear) {
+            obsDeletePromises.push(deleteDoc(doc(db, "studentObservations", docSnap.id)));
+        }
+    });
+    await Promise.all(obsDeletePromises);
 
     return { deletedCount: studentsToDelete.length };
 }

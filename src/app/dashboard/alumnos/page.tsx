@@ -4,14 +4,16 @@ import { useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { FileDown, User, Filter, Sparkles, BookOpen, RotateCcw } from "lucide-react";
+import { FileDown, User, Filter, Sparkles, BookOpen, RotateCcw, ClipboardList, AlertCircle } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { useAuth } from "@/context/auth-context";
 import { useStudents } from "@/context/students-context";
 import { useResults } from "@/context/results-context";
 import { useExams } from "@/context/exams-context";
+import { useObservations } from "@/context/observations-context";
 import { StudentActionsClient } from "./student-actions-client";
 import { StudentDiagnosticDialog } from "./student-diagnostic-dialog";
+import { StudentObservationsDialog } from "./student-observations-dialog";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useSearch } from "@/context/search-context";
@@ -24,6 +26,7 @@ export default function AlumnosPage() {
   const { students: allStudents } = useStudents();
   const { results: allResults } = useResults();
   const { exams: allExams } = useExams();
+  const { observations: allObservations } = useObservations();
   const { searchTerm } = useSearch();
   const { settings } = useSettings();
   const { schools } = useSchools();
@@ -37,6 +40,8 @@ export default function AlumnosPage() {
 
   const [diagnosticStudent, setDiagnosticStudent] = useState<Student | null>(null);
   const [isDiagnosticOpen, setIsDiagnosticOpen] = useState(false);
+  const [observationsStudent, setObservationsStudent] = useState<Student | null>(null);
+  const [isObservationsOpen, setIsObservationsOpen] = useState(false);
 
   const userRegion = useMemo(() => {
     if (!user) return undefined;
@@ -213,8 +218,51 @@ export default function AlumnosPage() {
     return [...new Set([...fromSettings, ...current, ...fromStudents])].sort((a, b) => b.localeCompare(a));
   }, [allStudents, settings.schoolYears, settings.currentSchoolYear]);
 
+  // Map observations stats per student
+  const observationsStatsMap = useMemo(() => {
+    const map = new Map<
+      string,
+      { total: number; absenceDays: number; unjustifiedDays: number; pendingCount: number }
+    >();
+    allObservations.forEach((obs) => {
+      const current = map.get(obs.studentId) || {
+        total: 0,
+        absenceDays: 0,
+        unjustifiedDays: 0,
+        pendingCount: 0,
+      };
+      current.total += 1;
+      if (obs.type === "Inasistencia") {
+        const dayVal = obs.halfDay ? 0.5 : 1;
+        current.absenceDays += dayVal;
+        if (!obs.justified) {
+          current.unjustifiedDays += dayVal;
+        }
+      }
+      if (obs.followUpStatus === "Pendiente de conversar") {
+        current.pendingCount += 1;
+      }
+      map.set(obs.studentId, current);
+    });
+    return map;
+  }, [allObservations]);
+
   const handleOpenDiagnostic = (student: Student) => {
+    setIsObservationsOpen(false);
     setDiagnosticStudent(student);
+    setIsDiagnosticOpen(true);
+  };
+
+  const handleOpenObservations = (student: Student) => {
+    setIsDiagnosticOpen(false);
+    setObservationsStudent(student);
+    setIsObservationsOpen(true);
+  };
+
+  const handleBackToDiagnostic = () => {
+    if (!observationsStudent) return;
+    setIsObservationsOpen(false);
+    setDiagnosticStudent(observationsStudent);
     setIsDiagnosticOpen(true);
   };
 
@@ -456,21 +504,58 @@ export default function AlumnosPage() {
               {studentList.length > 0 ? (
                 studentList.map((student) => {
                   const perf = getStudentPerformance(student);
+                  const obsStats = observationsStatsMap.get(student.id);
 
                   return (
                     <TableRow key={student.id} className="hover:bg-muted/40 transition-colors">
                       <TableCell className="font-medium">
-                        <button
-                          type="button"
-                          onClick={() => handleOpenDiagnostic(student)}
-                          className="text-left font-medium hover:text-primary hover:underline flex items-center gap-1.5 group cursor-pointer"
-                          title="Clic para ver diagnóstico y conceptos a reforzar"
-                        >
-                          <span className="text-foreground group-hover:text-primary transition-colors">
-                            {student.name}
-                          </span>
-                          <Sparkles className="h-3.5 w-3.5 text-primary opacity-60 group-hover:opacity-100 transition-opacity shrink-0" />
-                        </button>
+                        <div className="flex flex-col gap-1">
+                          <button
+                            type="button"
+                            onClick={() => handleOpenDiagnostic(student)}
+                            className="text-left font-medium hover:text-primary hover:underline flex items-center gap-1.5 group cursor-pointer"
+                            title="Clic para ver diagnóstico y conceptos a reforzar"
+                          >
+                            <span className="text-foreground group-hover:text-primary transition-colors">
+                              {student.name}
+                            </span>
+                            <Sparkles className="h-3.5 w-3.5 text-primary opacity-60 group-hover:opacity-100 transition-opacity shrink-0" />
+                          </button>
+                          {obsStats && obsStats.total > 0 && (
+                            <div className="flex items-center gap-1.5 flex-wrap">
+                              <button
+                                type="button"
+                                onClick={() => handleOpenObservations(student)}
+                                className="inline-flex items-center gap-1 text-[10px] px-1.5 py-0.5 rounded bg-muted hover:bg-muted/80 text-muted-foreground hover:text-foreground transition-colors cursor-pointer"
+                                title="Ver ficha de observaciones y asistencia"
+                              >
+                                <ClipboardList className="h-2.5 w-2.5 text-primary" />
+                                <span>{obsStats.total} obs.</span>
+                              </button>
+                              {obsStats.unjustifiedDays >= 5 && (
+                                <button
+                                  type="button"
+                                  onClick={() => handleOpenObservations(student)}
+                                  className="inline-flex items-center gap-1 text-[10px] px-1.5 py-0.5 rounded bg-destructive/10 text-destructive font-medium hover:bg-destructive/20 transition-colors cursor-pointer"
+                                  title="Alerta de inasistencias injustificadas"
+                                >
+                                  <AlertCircle className="h-2.5 w-2.5" />
+                                  <span>{obsStats.unjustifiedDays} faltas inj.</span>
+                                </button>
+                              )}
+                              {obsStats.pendingCount > 0 && (
+                                <button
+                                  type="button"
+                                  onClick={() => handleOpenObservations(student)}
+                                  className="inline-flex items-center gap-1 text-[10px] px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-700 dark:text-amber-300 font-medium hover:bg-amber-500/25 transition-colors cursor-pointer"
+                                  title="Temas pendientes de conversar con la familia"
+                                >
+                                  <span>{obsStats.pendingCount} pend. familia</span>
+                                </button>
+                              )}
+                            </div>
+                          )}
+                        </div>
                       </TableCell>
                       <TableCell className="font-mono text-xs">{student.dni}</TableCell>
                       {(user.role === "Referente" || user.role === "Evaluador" || user.role === "Administrador") && (
@@ -524,6 +609,7 @@ export default function AlumnosPage() {
                         <StudentActionsClient
                           student={student}
                           onOpenDiagnostic={handleOpenDiagnostic}
+                          onOpenObservations={handleOpenObservations}
                         />
                       </TableCell>
                     </TableRow>
@@ -561,6 +647,24 @@ export default function AlumnosPage() {
         allExams={allExams}
         initialMateria={materiaFilter}
         approvalThreshold={settings.approvalThreshold ?? 60}
+        onOpenObservations={handleOpenObservations}
+        observationsCount={
+          diagnosticStudent ? observationsStatsMap.get(diagnosticStudent.id)?.total || 0 : 0
+        }
+      />
+
+      {/* Modal de Ficha de Observaciones, Asistencia y Seguimiento */}
+      <StudentObservationsDialog
+        student={observationsStudent}
+        isOpen={isObservationsOpen}
+        onOpenChange={setIsObservationsOpen}
+        studentResults={
+          observationsStudent
+            ? (observationsStudent as any).results || allResults.filter((r) => r.studentId === observationsStudent.id)
+            : []
+        }
+        approvalThreshold={settings.approvalThreshold ?? 60}
+        onBackToDiagnostic={handleBackToDiagnostic}
       />
     </div>
   );

@@ -4,7 +4,7 @@
 import { useState, useEffect } from "react";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
-import { MoreHorizontal, PlusCircle, Trash2, FileSignature, FileDown, Sparkles } from "lucide-react";
+import { MoreHorizontal, PlusCircle, Trash2, FileSignature, FileDown, Sparkles, ClipboardList } from "lucide-react";
 import {
   Dialog,
   DialogContent,
@@ -26,9 +26,10 @@ interface StudentActionsProps {
   student?: Student;
   studentList?: Student[];
   onOpenDiagnostic?: (student: Student) => void;
+  onOpenObservations?: (student: Student) => void;
 }
 
-export function StudentActionsClient({ student, studentList = [], onOpenDiagnostic }: StudentActionsProps) {
+export function StudentActionsClient({ student, studentList = [], onOpenDiagnostic, onOpenObservations }: StudentActionsProps) {
   const [isFormOpen, setIsFormOpen] = useState(false);
   const [isCargarResultadosOpen, setIsCargarResultadosOpen] = useState(false);
   const [editingStudent, setEditingStudent] = useState<Student | null>(null);
@@ -190,6 +191,12 @@ export function StudentActionsClient({ student, studentList = [], onOpenDiagnost
             <DropdownMenuItem onSelect={() => onOpenDiagnostic(student)}>
               <Sparkles className="mr-2 h-4 w-4 text-primary" />
               Ver Diagnóstico y Refuerzo
+            </DropdownMenuItem>
+          )}
+          {onOpenObservations && (
+            <DropdownMenuItem onSelect={() => onOpenObservations(student)}>
+              <ClipboardList className="mr-2 h-4 w-4 text-primary" />
+              Observaciones y Asistencia
             </DropdownMenuItem>
           )}
           <DropdownMenuItem onSelect={() => setIsCargarResultadosOpen(true)}>

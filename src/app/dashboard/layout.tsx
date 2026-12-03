@@ -13,6 +13,7 @@ import { SchoolsProvider } from "@/context/schools-context";
 import { UsersProvider } from "@/context/users-context";
 import { StudentsProvider } from "@/context/students-context";
 import { ResultsProvider } from "@/context/results-context";
+import { ObservationsProvider } from "@/context/observations-context";
 import { ExamsProvider } from "@/context/exams-context";
 import { AuditLogProvider } from "@/context/audit-log-context";
 import { SettingsProvider } from "@/context/settings-context";
@@ -75,7 +76,9 @@ export default function DashboardLayout({
                     <ExamsProvider>
                       <StudentsProvider>
                         <ResultsProvider>
-                          <DashboardLayoutContent>{children}</DashboardLayoutContent>
+                          <ObservationsProvider>
+                            <DashboardLayoutContent>{children}</DashboardLayoutContent>
+                          </ObservationsProvider>
                         </ResultsProvider>
                       </StudentsProvider>
                     </ExamsProvider>
