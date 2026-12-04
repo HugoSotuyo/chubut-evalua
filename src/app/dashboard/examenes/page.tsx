@@ -375,13 +375,13 @@ export default function ExamenesPage() {
       <Dialog open={isEditDialogOpen} onOpenChange={setIsEditDialogOpen}>
         <DialogContent className="sm:max-w-4xl">
           <Form {...form}>
-            <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-8">
+            <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-8 group-data-[maximized=true]/dialog:flex group-data-[maximized=true]/dialog:flex-col group-data-[maximized=true]/dialog:flex-1 group-data-[maximized=true]/dialog:min-h-0">
               <DialogHeader>
                   <DialogTitle>Editar Examen</DialogTitle>
                   <DialogDescription>Modifica los detalles de la evaluación.</DialogDescription>
               </DialogHeader>
 
-              <div className="max-h-[60vh] overflow-y-auto pr-4 space-y-8">
+              <div className="max-h-[60vh] group-data-[maximized=true]/dialog:flex-1 group-data-[maximized=true]/dialog:max-h-none overflow-y-auto pr-4 space-y-8">
                 <Card>
                   <CardHeader>
                     <CardTitle>Información General</CardTitle>

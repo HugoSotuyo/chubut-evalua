@@ -218,7 +218,7 @@ export function CargarResultadosDialog({ student, isOpen, onOpenChange }: Cargar
     return (
         <Dialog open={isOpen} onOpenChange={onOpenChange}>
             <DialogContent className="sm:max-w-4xl">
-                <form onSubmit={handleSubmit}>
+                <form onSubmit={handleSubmit} className="group-data-[maximized=true]/dialog:flex group-data-[maximized=true]/dialog:flex-col group-data-[maximized=true]/dialog:flex-1 group-data-[maximized=true]/dialog:min-h-0">
                     <DialogHeader>
                         <DialogTitle>Cargar Resultados de Examen</DialogTitle>
                         <DialogDescription>
@@ -226,7 +226,7 @@ export function CargarResultadosDialog({ student, isOpen, onOpenChange }: Cargar
                         </DialogDescription>
                     </DialogHeader>
 
-                    <div className="space-y-6 py-4 max-h-[65vh] overflow-y-auto pr-2">
+                    <div className="space-y-6 py-4 max-h-[65vh] group-data-[maximized=true]/dialog:flex-1 group-data-[maximized=true]/dialog:max-h-none overflow-y-auto pr-2">
                         <div className="grid md:grid-cols-3 gap-4">
                             <div className="space-y-2">
                                 <Label htmlFor="examen">Seleccionar Examen</Label>

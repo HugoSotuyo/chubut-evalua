@@ -238,7 +238,7 @@ export function StudentDiagnosticDialog({
     <Dialog open={isOpen} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-4xl max-h-[90vh] flex flex-col p-0 overflow-hidden">
         {/* Header fijo */}
-        <div className="p-6 border-b bg-muted/20 space-y-3">
+        <div className="p-6 pr-20 border-b bg-muted/20 space-y-3">
           <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
             <div>
               <div className="flex items-center gap-2 flex-wrap mb-1">

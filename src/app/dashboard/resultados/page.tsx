@@ -493,7 +493,7 @@ export default function ResultadosPage() {
                         </DialogDescription>
                     </DialogHeader>
                     {examForDetails && selectedResult && (
-                    <div className="max-h-[60vh] overflow-y-auto">
+                    <div className="max-h-[60vh] group-data-[maximized=true]/dialog:flex-1 group-data-[maximized=true]/dialog:max-h-none overflow-y-auto">
                         <Table>
                             <TableHeader>
                                 <TableRow>
