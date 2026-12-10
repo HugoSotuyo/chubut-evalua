@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { FileDown, Filter, Printer } from "lucide-react"
-import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer, LabelList } from 'recharts';
+import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer, LabelList, Cell, ReferenceLine } from 'recharts';
 import { Label } from "@/components/ui/label";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Separator } from "@/components/ui/separator";
@@ -18,26 +18,9 @@ import { useResults } from "@/context/results-context"
 import { useSchools } from "@/context/schools-context"
 import { useStudents } from "@/context/students-context"
 import { useSettings } from "@/context/settings-context"
-
-const GRADE_COLORS: Record<string, { main: string, approved: string, disapproved: string }> = {
-    "1er Grado": { main: "hsl(var(--chart-1))", approved: "hsl(var(--chart-1))", disapproved: "hsl(var(--chart-1-light))" },
-    "2do Grado": { main: "hsl(var(--chart-5))", approved: "hsl(var(--chart-5))", disapproved: "hsl(var(--chart-5-light))" },
-    "3er Grado": { main: "hsl(var(--chart-2))", approved: "hsl(var(--chart-2))", disapproved: "hsl(var(--chart-2-light))" },
-    "4to Grado": { main: "hsl(var(--chart-4))", approved: "hsl(var(--chart-4))", disapproved: "hsl(var(--chart-4-light))" },
-    "5to Grado": { main: "hsl(var(--primary))", approved: "hsl(var(--primary))", disapproved: "hsl(var(--primary-light))" },
-    "6to Grado": { main: "hsl(var(--chart-3))", approved: "hsl(var(--chart-3))", disapproved: "hsl(var(--chart-3-light))" },
-};
-
-const getGradeColor = (grade: string | undefined, type: 'main' | 'approved' | 'disapproved'): string => {
-    if (!grade) return "hsl(var(--muted-foreground))";
-    return GRADE_COLORS[grade]?.[type] || "hsl(var(--muted-foreground))";
-};
-
-const getGradeOrder = (grade: string): number => {
-    const match = grade.match(/^(\d+)/);
-    return match ? parseInt(match[1], 10) : 99;
-}
-
+import { ViewExamDialog } from "../examenes/view-exam-dialog";
+import { ExamOverviewSection, type ExamSummaryItem, type ExamBreakdownDetail } from "./exam-overview-section";
+import type { Exam } from "@/lib/types";
 
 export default function AnalisisPage() {
     const { user, loading: authLoading } = useAuth();
@@ -63,6 +46,8 @@ export default function AnalisisPage() {
     });
 
     const [appliedFilters, setAppliedFilters] = useState(filters);
+    const [inspectingExam, setInspectingExam] = useState<Exam | null>(null);
+    const [isInspectOpen, setIsInspectOpen] = useState(false);
 
     // Effect to set initial filters based on user role
     useEffect(() => {
@@ -214,6 +199,21 @@ export default function AnalisisPage() {
         setAppliedFilters(filters);
     }
 
+    const handleSelectExamFromOverview = (examName: string) => {
+        setFilters(prev => ({ ...prev, exam: examName }));
+        setAppliedFilters(prev => ({ ...prev, exam: examName }));
+        if (examName !== "all") {
+            setTimeout(() => {
+                document.getElementById("analisis-pregunta-card")?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+            }, 80);
+        }
+    };
+
+    const handleInspectExam = (exam: Exam) => {
+        setInspectingExam(exam);
+        setIsInspectOpen(true);
+    };
+
     const formatCourseLabel = (course?: string) => {
         if (!course || !course.trim()) return "Sin Curso";
         const clean = course.trim();
@@ -221,19 +221,21 @@ export default function AnalisisPage() {
         return `Curso ${clean}`;
     };
 
-    const { dataAprobados, examAnalysisData, questionAnalysisData } = useMemo(() => {
+    const { dataAprobados, questionAnalysisData, examSummaryItems, resultsInContext } = useMemo(() => {
         const existingExamIds = new Set(allExams.map(e => e.id));
-        let filteredResults = allResults.filter(r => existingExamIds.has(r.examId));
+        const examByIdMap = new Map(allExams.map(e => [e.id, e]));
+        const examByNameMap = new Map(allExams.map(e => [e.name, e]));
+        let resultsBeforeExamFilter = allResults.filter(r => existingExamIds.has(r.examId));
 
         // 1. Role-based pre-filtering
         if (user?.role === 'Director') {
-            filteredResults = filteredResults.filter(r => r.school === user.school);
+            resultsBeforeExamFilter = resultsBeforeExamFilter.filter(r => r.school === user.school);
         } else if (user?.role === 'Referente') {
             const schoolsInRegion = allSchools.filter(s => s.region === userRegion).map(s => s.name);
             const schoolsInRegionSet = new Set(schoolsInRegion);
-            filteredResults = filteredResults.filter(r => schoolsInRegionSet.has(r.school));
+            resultsBeforeExamFilter = resultsBeforeExamFilter.filter(r => schoolsInRegionSet.has(r.school));
         } else if (user?.role === 'Docente') {
-            filteredResults = filteredResults.filter(r =>
+            resultsBeforeExamFilter = resultsBeforeExamFilter.filter(r =>
                 r.school === user.school &&
                 r.grade === user.grade &&
                 r.course === user.course &&
@@ -241,30 +243,141 @@ export default function AnalisisPage() {
             );
         }
 
-        // Apply exam filter for all roles if selected
-        if (appliedFilters.exam !== 'all') {
-            filteredResults = filteredResults.filter(r => r.examName === appliedFilters.exam);
-        }
-
         // 2. Apply user-selected filters (not applied for Docente)
         if (user?.role !== 'Docente') {
             if (appliedFilters.schoolYear !== "all") {
-                filteredResults = filteredResults.filter(r => r.schoolYear === appliedFilters.schoolYear);
+                resultsBeforeExamFilter = resultsBeforeExamFilter.filter(r => r.schoolYear === appliedFilters.schoolYear);
             }
             if (appliedFilters.region !== "all") {
                 const schoolsInRegion = allSchools.filter(s => s.region === appliedFilters.region).map(s => s.name);
                 const schoolsInRegionSet = new Set(schoolsInRegion);
-                filteredResults = filteredResults.filter(r => schoolsInRegionSet.has(r.school));
+                resultsBeforeExamFilter = resultsBeforeExamFilter.filter(r => schoolsInRegionSet.has(r.school));
             }
             if (appliedFilters.school !== 'all') {
-                filteredResults = filteredResults.filter(r => r.school === appliedFilters.school);
+                resultsBeforeExamFilter = resultsBeforeExamFilter.filter(r => r.school === appliedFilters.school);
             }
             if (appliedFilters.grade !== 'all') {
-                filteredResults = filteredResults.filter(r => r.grade === appliedFilters.grade);
+                resultsBeforeExamFilter = resultsBeforeExamFilter.filter(r => r.grade === appliedFilters.grade);
             }
             if (appliedFilters.course !== 'all') {
-                filteredResults = filteredResults.filter(r => r.course === appliedFilters.course);
+                resultsBeforeExamFilter = resultsBeforeExamFilter.filter(r => r.course === appliedFilters.course);
             }
+        }
+
+        // --- Data: Resumen por Examen para KPIs, Barras Horizontales y Tabla Detallada ---
+        const summaryAcc = new Map<string, {
+            examId: string;
+            examName: string;
+            tema: string;
+            grade: string;
+            totalScore: number;
+            totalMaxScore: number;
+            scoreSumPercent: number;
+            count: number;
+            aprobados: number;
+            byCourse: Record<string, { totalScore: number; totalMaxScore: number; scoreSumPercent: number; count: number; aprobados: number }>;
+            bySchool: Record<string, { totalScore: number; totalMaxScore: number; scoreSumPercent: number; count: number; aprobados: number }>;
+            examObj?: Exam;
+        }>();
+
+        resultsBeforeExamFilter.forEach((r) => {
+            const examObj = examByIdMap.get(r.examId) || examByNameMap.get(r.examName);
+            const key = examObj?.id || r.examId || r.examName;
+            if (!summaryAcc.has(key)) {
+                summaryAcc.set(key, {
+                    examId: key,
+                    examName: examObj?.name || r.examName,
+                    tema: examObj?.tema || "",
+                    grade: examObj?.grade || r.grade || "Sin Grado",
+                    totalScore: 0,
+                    totalMaxScore: 0,
+                    scoreSumPercent: 0,
+                    count: 0,
+                    aprobados: 0,
+                    byCourse: {},
+                    bySchool: {},
+                    examObj,
+                });
+            }
+
+            const entry = summaryAcc.get(key)!;
+            entry.totalScore += r.totalScore || 0;
+            entry.totalMaxScore += r.maxScore || 0;
+            entry.scoreSumPercent += r.score || 0;
+            entry.count += 1;
+            if (r.status === "Aprobado") entry.aprobados += 1;
+
+            const courseKey = formatCourseLabel(r.course);
+            if (!entry.byCourse[courseKey]) {
+                entry.byCourse[courseKey] = { totalScore: 0, totalMaxScore: 0, scoreSumPercent: 0, count: 0, aprobados: 0 };
+            }
+            entry.byCourse[courseKey].totalScore += r.totalScore || 0;
+            entry.byCourse[courseKey].totalMaxScore += r.maxScore || 0;
+            entry.byCourse[courseKey].scoreSumPercent += r.score || 0;
+            entry.byCourse[courseKey].count += 1;
+            if (r.status === "Aprobado") entry.byCourse[courseKey].aprobados += 1;
+
+            const schoolKey = r.school || "Sin Escuela";
+            if (!entry.bySchool[schoolKey]) {
+                entry.bySchool[schoolKey] = { totalScore: 0, totalMaxScore: 0, scoreSumPercent: 0, count: 0, aprobados: 0 };
+            }
+            entry.bySchool[schoolKey].totalScore += r.totalScore || 0;
+            entry.bySchool[schoolKey].totalMaxScore += r.maxScore || 0;
+            entry.bySchool[schoolKey].scoreSumPercent += r.score || 0;
+            entry.bySchool[schoolKey].count += 1;
+            if (r.status === "Aprobado") entry.bySchool[schoolKey].aprobados += 1;
+        });
+
+        const toBreakdownMap = (
+            raw: Record<string, { totalScore: number; totalMaxScore: number; scoreSumPercent: number; count: number; aprobados: number }>
+        ): Record<string, ExamBreakdownDetail> => {
+            const out: Record<string, ExamBreakdownDetail> = {};
+            Object.entries(raw).forEach(([name, d]) => {
+                const rend = d.totalMaxScore > 0 ? (d.totalScore / d.totalMaxScore) * 100 : d.count > 0 ? d.scoreSumPercent / d.count : 0;
+                const aprobPct = d.count > 0 ? (d.aprobados / d.count) * 100 : 0;
+                out[name] = {
+                    count: d.count,
+                    rendimiento: rend,
+                    aprobados: d.aprobados,
+                    desaprobados: d.count - d.aprobados,
+                    aprobadosPct: aprobPct,
+                    desaprobadosPct: d.count > 0 ? 100 - aprobPct : 0,
+                };
+            });
+            return out;
+        };
+
+        const examSummaryItems: ExamSummaryItem[] = Array.from(summaryAcc.values()).map((e) => {
+            const rendimiento =
+                e.totalMaxScore > 0
+                    ? (e.totalScore / e.totalMaxScore) * 100
+                    : e.count > 0
+                    ? e.scoreSumPercent / e.count
+                    : 0;
+            const aprobadosPct = e.count > 0 ? (e.aprobados / e.count) * 100 : 0;
+            return {
+                examId: e.examId,
+                examName: e.examName,
+                tema: e.tema,
+                grade: e.grade,
+                rendimiento,
+                aprobadosPct,
+                desaprobadosPct: e.count > 0 ? 100 - aprobadosPct : 0,
+                aprobadosCount: e.aprobados,
+                desaprobadosCount: e.count - e.aprobados,
+                totalStudents: e.count,
+                totalScore: e.totalScore,
+                totalMaxScore: e.totalMaxScore,
+                byCourse: toBreakdownMap(e.byCourse),
+                bySchool: toBreakdownMap(e.bySchool),
+                examObj: e.examObj,
+            };
+        });
+
+        // Apply exam filter for secondary charts (Análisis por Pregunta y Aprobados vs. Desaprobados)
+        let filteredResults = resultsBeforeExamFilter;
+        if (appliedFilters.exam !== 'all') {
+            filteredResults = filteredResults.filter(r => r.examName === appliedFilters.exam);
         }
 
 
@@ -314,168 +427,6 @@ export default function AnalisisPage() {
                 bySchool: counts.bySchool
             }))
             .sort((a, b) => a.name.localeCompare(b.name));
-
-        // --- Data: Análisis por Examen con desglose por curso y por escuela ---
-        const examAnalysis: Record<string, {
-            byGrade: Record<string, {
-                totalScore: number;
-                count: number;
-                aprobados: number;
-                totalMaxScore: number;
-                byCourse: Record<string, {
-                    totalScore: number;
-                    count: number;
-                    aprobados: number;
-                    totalMaxScore: number;
-                }>;
-                bySchool: Record<string, {
-                    totalScore: number;
-                    count: number;
-                    aprobados: number;
-                    totalMaxScore: number;
-                }>;
-            }>;
-        }> = {};
-
-        filteredResults.forEach(r => {
-            if (!examAnalysis[r.examName]) {
-                examAnalysis[r.examName] = { byGrade: {} };
-            }
-
-            const grade = r.grade || 'Sin Grado';
-            if (!examAnalysis[r.examName].byGrade[grade]) {
-                examAnalysis[r.examName].byGrade[grade] = {
-                    totalScore: 0,
-                    count: 0,
-                    aprobados: 0,
-                    totalMaxScore: 0,
-                    byCourse: {},
-                    bySchool: {}
-                };
-            }
-
-            const gradeData = examAnalysis[r.examName].byGrade[grade];
-            gradeData.totalScore += r.totalScore;
-            gradeData.totalMaxScore += r.maxScore;
-            gradeData.count += 1;
-            if (r.status === 'Aprobado') {
-                gradeData.aprobados++;
-            }
-
-            const courseKey = formatCourseLabel(r.course);
-            if (!gradeData.byCourse[courseKey]) {
-                gradeData.byCourse[courseKey] = {
-                    totalScore: 0,
-                    count: 0,
-                    aprobados: 0,
-                    totalMaxScore: 0,
-                };
-            }
-            const courseData = gradeData.byCourse[courseKey];
-            courseData.totalScore += r.totalScore;
-            courseData.totalMaxScore += r.maxScore;
-            courseData.count += 1;
-            if (r.status === 'Aprobado') {
-                courseData.aprobados++;
-            }
-
-            const schoolKey = r.school || 'Sin Escuela';
-            if (!gradeData.bySchool[schoolKey]) {
-                gradeData.bySchool[schoolKey] = {
-                    totalScore: 0,
-                    count: 0,
-                    aprobados: 0,
-                    totalMaxScore: 0,
-                };
-            }
-            const schoolData = gradeData.bySchool[schoolKey];
-            schoolData.totalScore += r.totalScore;
-            schoolData.totalMaxScore += r.maxScore;
-            schoolData.count += 1;
-            if (r.status === 'Aprobado') {
-                schoolData.aprobados++;
-            }
-        });
-
-        const examAnalysisData = Object.entries(examAnalysis).map(([examName, data]) => {
-            const examRow: { name: string, [key: string]: any } = { name: examName };
-            const originalExam = allExams.find(e => e.name === examName);
-            let examGrade = 'Sin Grado'; // Default grade
-            const byGradeCourses: Record<string, Record<string, any>> = {};
-            const byGradeSchools: Record<string, Record<string, any>> = {};
-
-            Object.entries(data.byGrade).forEach(([grade, gradeData]) => {
-                const total = gradeData.count;
-                examGrade = grade; // Capture the grade for sorting
-                if (total > 0) {
-                    examRow[`${grade}_Aprobados`] = (gradeData.aprobados / total) * 100;
-                    examRow[`${grade}_Desaprobados`] = ((total - gradeData.aprobados) / total) * 100;
-                    examRow[`${grade}_Rendimiento`] = (gradeData.totalScore / gradeData.totalMaxScore) * 100;
-                    examRow[`${grade}_count`] = total;
-                    examRow[`${grade}_aprobadosCount`] = gradeData.aprobados;
-                    examRow[`${grade}_desaprobadosCount`] = total - gradeData.aprobados;
-                } else {
-                    examRow[`${grade}_Aprobados`] = 0;
-                    examRow[`${grade}_Desaprobados`] = 0;
-                    examRow[`${grade}_Rendimiento`] = 0;
-                    examRow[`${grade}_count`] = 0;
-                    examRow[`${grade}_aprobadosCount`] = 0;
-                    examRow[`${grade}_desaprobadosCount`] = 0;
-                }
-                examRow[`${grade}_totalScore`] = gradeData.totalScore;
-                examRow[`${grade}_totalMaxScore`] = gradeData.totalMaxScore;
-
-                byGradeCourses[grade] = {};
-                Object.entries(gradeData.byCourse).forEach(([courseName, cData]) => {
-                    const cTotal = cData.count;
-                    const cRendimiento = cData.totalMaxScore > 0 ? (cData.totalScore / cData.totalMaxScore) * 100 : 0;
-                    const cAprobPct = cTotal > 0 ? (cData.aprobados / cTotal) * 100 : 0;
-                    const cDesapPct = cTotal > 0 ? ((cTotal - cData.aprobados) / cTotal) * 100 : 0;
-                    byGradeCourses[grade][courseName] = {
-                        count: cTotal,
-                        rendimiento: cRendimiento,
-                        aprobados: cData.aprobados,
-                        desaprobados: cTotal - cData.aprobados,
-                        aprobadosPct: cAprobPct,
-                        desaprobadosPct: cDesapPct,
-                        totalScore: cData.totalScore,
-                        totalMaxScore: cData.totalMaxScore,
-                    };
-                });
-
-                byGradeSchools[grade] = {};
-                Object.entries(gradeData.bySchool).forEach(([schoolName, sData]) => {
-                    const sTotal = sData.count;
-                    const sRendimiento = sData.totalMaxScore > 0 ? (sData.totalScore / sData.totalMaxScore) * 100 : 0;
-                    const sAprobPct = sTotal > 0 ? (sData.aprobados / sTotal) * 100 : 0;
-                    const sDesapPct = sTotal > 0 ? ((sTotal - sData.aprobados) / sTotal) * 100 : 0;
-                    byGradeSchools[grade][schoolName] = {
-                        count: sTotal,
-                        rendimiento: sRendimiento,
-                        aprobados: sData.aprobados,
-                        desaprobados: sTotal - sData.aprobados,
-                        aprobadosPct: sAprobPct,
-                        desaprobadosPct: sDesapPct,
-                        totalScore: sData.totalScore,
-                        totalMaxScore: sData.totalMaxScore,
-                    };
-                });
-            });
-
-            examRow.byGradeCourses = byGradeCourses;
-            examRow.byGradeSchools = byGradeSchools;
-            examRow.gradeForSort = examGrade;
-            examRow.createdForSort = originalExam ? originalExam.created : '0'; // Add created date for sorting
-            return examRow;
-        }).sort((a, b) => {
-            const gradeOrder = getGradeOrder(a.gradeForSort) - getGradeOrder(b.gradeForSort);
-            if (gradeOrder !== 0) {
-                return gradeOrder;
-            }
-            // Secondary sort: by creation date, descending (newest first)
-            return b.createdForSort.localeCompare(a.createdForSort);
-        });
-
 
         // --- Data: Análisis por Pregunta con desglose por curso y por escuela ---
         const questionAnalysis: Record<string, {
@@ -549,8 +500,8 @@ export default function AnalisisPage() {
             };
         });
 
-        return { dataAprobados, examAnalysisData, questionAnalysisData };
-    }, [appliedFilters, user, allResults, allExams, allSchools, settings.currentSchoolYear]);
+        return { dataAprobados, questionAnalysisData, examSummaryItems, resultsInContext: resultsBeforeExamFilter };
+    }, [appliedFilters, user, userRegion, allResults, allExams, allSchools, settings.currentSchoolYear]);
 
     const handleExport = () => {
         let csvContent = "";
@@ -565,19 +516,20 @@ export default function AnalisisPage() {
         });
         csvContent += '\n\n';
 
-        csvContent += "Análisis por Examen (Puntaje Agregado)\n";
-        csvContent += ["Examen", "Grado", "Puntaje Total Obtenido", "Puntaje Máximo Total"].join(';') + '\n';
-        examAnalysisData.forEach(row => {
-            const grades = [...new Set(Object.keys(row).filter(k => k.includes('_')).map(k => k.split('_')[0]))];
-            grades.forEach(grade => {
-                const totalScoreKey = `${grade}_totalScore`;
-                const totalMaxScoreKey = `${grade}_totalMaxScore`;
-                const totalScore = row[totalScoreKey] || 0;
-                const totalMaxScore = row[totalMaxScoreKey] || 0;
-                if (totalScore > 0 || totalMaxScore > 0) {
-                    csvContent += [row.name, grade, totalScore, totalMaxScore].join(';') + '\n';
-                }
-            })
+        csvContent += "Análisis por Examen\n";
+        csvContent += ["Materia", "Examen", "Grado", "Rendimiento (%)", "% Aprobados", "% Desaprobados", "Alumnos", "Puntaje Total Obtenido", "Puntaje Máximo Total"].join(';') + '\n';
+        examSummaryItems.forEach(item => {
+            csvContent += [
+                item.tema || "-",
+                item.examName,
+                item.grade,
+                item.rendimiento.toFixed(1),
+                item.aprobadosPct.toFixed(0),
+                item.desaprobadosPct.toFixed(0),
+                item.totalStudents,
+                item.totalScore,
+                item.totalMaxScore,
+            ].join(';') + '\n';
         });
         csvContent += '\n\n';
 
@@ -709,80 +661,6 @@ export default function AnalisisPage() {
         return null;
     };
 
-    // Tooltip para Análisis por Examen (por escuela si es Referente, o por curso para el resto)
-    const ExamTooltip = ({ active, payload, label }: any) => {
-        if (active && payload && payload.length) {
-            const data = payload[0].payload;
-            const isReferente = user?.role === 'Referente';
-            const breakdownDict = isReferente ? (data.byGradeSchools || {}) : (data.byGradeCourses || {});
-            const gradesPresent = Object.keys(breakdownDict);
-
-            return (
-                <div className="p-3 bg-background/95 backdrop-blur-md border rounded-lg shadow-xl text-xs sm:text-sm min-w-[280px] max-w-[380px] space-y-2.5 z-50">
-                    <div className="border-b pb-1.5">
-                        <span className="text-sm font-bold text-foreground block">{label}</span>
-                    </div>
-
-                    <div className="space-y-2.5 max-h-[300px] overflow-y-auto pr-1">
-                        {gradesPresent.map((grade) => {
-                            const rendimiento = data[`${grade}_Rendimiento`] ?? 0;
-                            const aprobadosCount = data[`${grade}_aprobadosCount`] ?? 0;
-                            const desaprobadosCount = data[`${grade}_desaprobadosCount`] ?? 0;
-                            const count = data[`${grade}_count`] ?? 0;
-                            const aprobadosPct = data[`${grade}_Aprobados`] ?? 0;
-                            const desaprobadosPct = data[`${grade}_Desaprobados`] ?? 0;
-                            const items = Object.entries(breakdownDict[grade] || {}).sort(([a], [b]) => a.localeCompare(b));
-
-                            return (
-                                <div key={grade} className="space-y-1.5 border-b last:border-b-0 pb-2 last:pb-0">
-                                    <div className="flex justify-between items-center font-bold text-xs">
-                                        <span>{grade} ({count} al.)</span>
-                                        <span className="text-primary font-bold">{rendimiento.toFixed(1)}% rend.</span>
-                                    </div>
-                                    <div className="flex justify-between text-[11px] bg-muted/40 rounded px-2 py-1">
-                                        <span className="text-emerald-600 dark:text-emerald-400 font-medium">
-                                            Aprob: {aprobadosCount} ({aprobadosPct.toFixed(1)}%)
-                                        </span>
-                                        <span className="text-destructive font-medium">
-                                            Desap: {desaprobadosCount} ({desaprobadosPct.toFixed(1)}%)
-                                        </span>
-                                    </div>
-
-                                    {items.length > 0 && (
-                                        <div className="space-y-1 pt-0.5">
-                                            <div className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider">
-                                                {isReferente ? "Detalle por escuela:" : "Detalle por curso:"}
-                                            </div>
-                                            <div className="space-y-1">
-                                                {items.map(([name, itemData]: [string, any]) => (
-                                                    <div key={name} className="text-xs border rounded p-1.5 bg-background/60">
-                                                        <div className="flex justify-between items-center font-semibold text-xs">
-                                                            <span className="truncate max-w-[220px]" title={name}>{name} ({itemData.count} al.)</span>
-                                                            <span className="text-primary font-bold shrink-0 ml-1">{itemData.rendimiento.toFixed(1)}%</span>
-                                                        </div>
-                                                        <div className="flex justify-between text-[11px] text-muted-foreground mt-0.5">
-                                                            <span className="text-emerald-600 dark:text-emerald-400">
-                                                                Aprob: {itemData.aprobados} ({itemData.aprobadosPct.toFixed(1)}%)
-                                                            </span>
-                                                            <span className="text-destructive">
-                                                                Desap: {itemData.desaprobados} ({itemData.desaprobadosPct.toFixed(1)}%)
-                                                            </span>
-                                                        </div>
-                                                    </div>
-                                                ))}
-                                            </div>
-                                        </div>
-                                    )}
-                                </div>
-                            );
-                        })}
-                    </div>
-                </div>
-            );
-        }
-        return null;
-    };
-
     const handlePrint = (cardId: string) => {
         const printContent = document.getElementById(cardId);
         if (printContent) {
@@ -813,19 +691,6 @@ export default function AnalisisPage() {
             }
         }
     };
-
-    const gradeDataKeys = useMemo(() => {
-        const keys = new Set<string>();
-        examAnalysisData.forEach(exam => {
-            Object.keys(exam).forEach(key => {
-                if (key.includes('_Aprobados')) {
-                    keys.add(key.split('_')[0]);
-                }
-            });
-        });
-        return Array.from(keys);
-    }, [examAnalysisData]);
-
 
     if (authLoading || examsLoading || resultsLoading || schoolsLoading || studentsLoading || !user) {
         return <div className="flex h-screen w-full items-center justify-center">Cargando...</div>;
@@ -935,11 +800,24 @@ export default function AnalisisPage() {
                 </CardContent>
             </Card>
 
+            <ExamOverviewSection
+                items={examSummaryItems}
+                approvalThreshold={settings.approvalThreshold ?? 60}
+                userRole={user.role}
+                selectedExamName={appliedFilters.exam}
+                onSelectExam={handleSelectExamFromOverview}
+                onInspectExam={handleInspectExam}
+                onPrint={handlePrint}
+            />
+
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
                 <Card id="analisis-pregunta-card">
                     <CardHeader className="flex flex-row items-start justify-between">
                         <div>
-                            <CardTitle>Análisis por Pregunta</CardTitle>
+                            <CardTitle>
+                                Análisis por Pregunta
+                                {appliedFilters.exam !== 'all' ? ` · ${appliedFilters.exam}` : ''}
+                            </CardTitle>
                             <CardDescription>Rendimiento promedio por pregunta en el examen seleccionado.</CardDescription>
                         </div>
                         <Button variant="outline" size="icon" className="no-print" onClick={() => handlePrint('analisis-pregunta-card')}>
@@ -950,19 +828,41 @@ export default function AnalisisPage() {
                     <CardContent className="space-y-4">
                         {questionAnalysisData.length > 0 ? (
                             <ResponsiveContainer width="100%" height={300}>
-                                <BarChart data={questionAnalysisData}>
-                                    <CartesianGrid strokeDasharray="3 3" />
+                                <BarChart data={questionAnalysisData} margin={{ top: 20, right: 12, left: 0, bottom: 5 }}>
+                                    <CartesianGrid strokeDasharray="3 3" vertical={false} />
                                     <XAxis dataKey="name" />
                                     <YAxis domain={[0, 100]} unit="%" />
                                     <Tooltip content={<QuestionTooltip />} />
-                                    <Bar dataKey="Rendimiento" fill="hsl(var(--chart-2))" name="Rendimiento">
-                                        <LabelList dataKey="Rendimiento" position="top" formatter={(value: number) => `${value.toFixed(1)}%`} />
+                                    <ReferenceLine
+                                        y={settings.approvalThreshold ?? 60}
+                                        stroke="#64748b"
+                                        strokeDasharray="4 4"
+                                        label={{
+                                            value: `Umbral ${settings.approvalThreshold ?? 60}%`,
+                                            position: "insideTopRight",
+                                            fill: "#64748b",
+                                            fontSize: 11,
+                                        }}
+                                    />
+                                    <Bar dataKey="Rendimiento" name="Rendimiento" radius={[6, 6, 0, 0]}>
+                                        {questionAnalysisData.map((entry, idx) => {
+                                            const barColor =
+                                                entry.Rendimiento < 50
+                                                    ? "#dc2626"
+                                                    : entry.Rendimiento <= 75
+                                                    ? "#d97706"
+                                                    : "#059669";
+                                            return <Cell key={`cell-q-${idx}`} fill={barColor} />;
+                                        })}
+                                        <LabelList dataKey="Rendimiento" position="top" formatter={(value: number) => `${value.toFixed(1)}%`} fontSize={12} />
                                     </Bar>
                                 </BarChart>
                             </ResponsiveContainer>
                         ) : (
-                            <div className="flex items-center justify-center h-[300px] text-muted-foreground">
-                                {appliedFilters.exam === 'all' ? "Selecciona un examen para ver el análisis por pregunta." : "No hay datos para el examen seleccionado."}
+                            <div className="flex items-center justify-center h-[300px] text-center px-4 text-muted-foreground text-sm">
+                                {appliedFilters.exam === 'all'
+                                    ? "Haz clic en un examen arriba o selecciona uno en los filtros para ver el análisis por pregunta."
+                                    : "No hay datos para el examen seleccionado."}
                             </div>
                         )}
                     </CardContent>
@@ -986,10 +886,10 @@ export default function AnalisisPage() {
                                 <YAxis type="category" dataKey="name" width={80} />
                                 <Tooltip content={<AprobadosDesaprobadosTooltip />} />
                                 <Legend />
-                                <Bar dataKey="Aprobados" fill="hsl(var(--chart-1))" stackId="a">
+                                <Bar dataKey="Aprobados" fill="#059669" stackId="a">
                                     <LabelList dataKey="Aprobados" position="center" className="fill-white font-bold" formatter={(value: number) => value > 0 ? value : ''} />
                                 </Bar>
-                                <Bar dataKey="Desaprobados" fill="hsl(var(--chart-3))" stackId="a">
+                                <Bar dataKey="Desaprobados" fill="#dc2626" stackId="a">
                                     <LabelList dataKey="Desaprobados" position="center" className="fill-white font-bold" formatter={(value: number) => value > 0 ? value : ''} />
                                 </Bar>
                             </BarChart>
@@ -1032,148 +932,19 @@ export default function AnalisisPage() {
                 </Card>
             </div>
 
-            <Card className="col-span-1 lg:col-span-2" id="analisis-examen-card">
-                <CardHeader className="flex flex-row items-start justify-between">
-                    <div>
-                        <CardTitle>Análisis por Examen</CardTitle>
-                        <CardDescription>Rendimiento y porcentaje de aprobados por grado para cada examen.</CardDescription>
-                    </div>
-                    <Button variant="outline" size="icon" className="no-print" onClick={() => handlePrint('analisis-examen-card')}>
-                        <Printer className="h-4 w-4" />
-                        <span className="sr-only">Imprimir</span>
-                    </Button>
-                </CardHeader>
-                <CardContent className="space-y-4">
-                    <ResponsiveContainer width="100%" height={400}>
-                        <BarChart data={examAnalysisData} margin={{ top: 20 }}>
-                            <CartesianGrid strokeDasharray="3 3" />
-                            <XAxis dataKey="name" />
-                            <YAxis domain={[0, 100]} unit="%" />
-                            <Tooltip content={<ExamTooltip />} />
-                            <Legend />
-                            {gradeDataKeys.map((gradeName) => [
-                                <Bar
-                                    key={`${gradeName}_Rendimiento`}
-                                    name={`${gradeName} - Rendimiento`}
-                                    dataKey={`${gradeName}_Rendimiento`}
-                                    fill={getGradeColor(gradeName, 'main')}
-                                    barSize={20}
-                                >
-                                    <LabelList
-                                        dataKey={`${gradeName}_Rendimiento`}
-                                        position="top"
-                                        formatter={(value: number) => {
-                                            if (value > 0) {
-                                                return `${value.toFixed(0)}%`;
-                                            }
-                                            return '';
-                                        }}
-                                    />
-                                </Bar>,
-                                <Bar
-                                    key={`${gradeName}_Aprobados`}
-                                    name={`${gradeName} - Aprobados`}
-                                    dataKey={`${gradeName}_Aprobados`}
-                                    stackId={gradeName}
-                                    fill={getGradeColor(gradeName, 'approved')}
-                                    barSize={40}
-                                >
-                                    <LabelList
-                                        dataKey={`${gradeName}_Aprobados`}
-                                        position="center"
-                                        className="fill-white font-bold"
-                                        formatter={(value: number) => {
-                                            if (value > 0) {
-                                                return `${value.toFixed(0)}%`;
-                                            }
-                                            return '';
-                                        }}
-                                    />
-                                </Bar>,
-                                <Bar
-                                    key={`${gradeName}_Desaprobados`}
-                                    name={`${gradeName} - Desaprobados`}
-                                    dataKey={`${gradeName}_Desaprobados`}
-                                    stackId={gradeName}
-                                    fill={getGradeColor(gradeName, 'disapproved')}
-                                    barSize={40}
-                                >
-                                    <LabelList
-                                        dataKey={`${gradeName}_Desaprobados`}
-                                        position="center"
-                                        className="fill-white font-bold"
-                                        formatter={(value: number) => {
-                                            if (value > 0) {
-                                                return `${value.toFixed(0)}%`;
-                                            }
-                                            return '';
-                                        }}
-                                    />
-                                </Bar>
-                            ])}
-                        </BarChart>
-                    </ResponsiveContainer>
-                    <Separator />
-                    <CardDescription>Datos detallados por examen y grado.</CardDescription>
-                    <div className="overflow-x-auto">
-                        <Table>
-                            <TableHeader>
-                                <TableRow>
-                                    <TableHead className="font-bold">Examen</TableHead>
-                                    <TableHead className="font-bold text-center">Grado</TableHead>
-                                    <TableHead className="text-center">% Aprobados</TableHead>
-                                    <TableHead className="text-center">% Desaprobados</TableHead>
-                                    <TableHead className="text-center">Puntaje Total</TableHead>
-                                    <TableHead className="text-center">Puntaje Máx Total</TableHead>
-                                </TableRow>
-                            </TableHeader>
-                            <TableBody>
-                                {examAnalysisData.map((examen) => {
-                                    const grades = gradeDataKeys.filter(g => examen[`${g}_totalScore`] !== undefined);
-                                    let firstVisibleRowRendered = false;
-
-                                    return grades.map((grade) => {
-                                        const aprobados = examen[`${grade}_Aprobados`] || 0;
-                                        const desaprobados = examen[`${grade}_Desaprobados`] || 0;
-                                        const totalScore = examen[`${grade}_totalScore`];
-                                        const totalMaxScore = examen[`${grade}_totalMaxScore`];
-
-                                        const isFirstVisibleRow = !firstVisibleRowRendered;
-                                        if (isFirstVisibleRow) {
-                                            firstVisibleRowRendered = true;
-                                        }
-
-                                        return (
-                                            <TableRow key={`${examen.name}-${grade}`}>
-                                                {isFirstVisibleRow && (
-                                                    <TableCell
-                                                        rowSpan={grades.length}
-                                                        className="font-medium align-middle"
-                                                    >
-                                                        {examen.name}
-                                                    </TableCell>
-                                                )}
-                                                <TableCell className="text-center">{grade}</TableCell>
-                                                <TableCell className="text-center">{aprobados.toFixed(1)}%</TableCell>
-                                                <TableCell className="text-center">{desaprobados.toFixed(1)}%</TableCell>
-                                                <TableCell className="text-center">{totalScore}</TableCell>
-                                                <TableCell className="text-center">{totalMaxScore}</TableCell>
-                                            </TableRow>
-                                        )
-                                    })
-                                })}
-                            </TableBody>
-                        </Table>
-                    </div>
-                </CardContent>
-            </Card>
-
             <div className="flex justify-end col-span-1 lg:col-span-2 no-print">
                 <Button onClick={handleExport}>
                     <FileDown className="mr-2 h-4 w-4" />
                     Exportar Resultados (CSV)
                 </Button>
             </div>
+
+            <ViewExamDialog
+                exam={inspectingExam}
+                isOpen={isInspectOpen}
+                onOpenChange={setIsInspectOpen}
+                results={inspectingExam ? resultsInContext.filter(r => r.examId === inspectingExam.id) : []}
+            />
         </div>
     )
 }
