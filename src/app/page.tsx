@@ -7,6 +7,7 @@ import { useState, useEffect } from "react";
 import { LoginForm } from "@/components/login-form";
 import { GraduationCap } from "lucide-react";
 import { SuspenseWrapper } from "@/components/suspense-wrapper";
+import { ThemeToggle } from "@/components/theme-toggle";
 import imageData from "@/lib/placeholder-images.json";
 
 type ImageData = {
@@ -28,7 +29,10 @@ export default function LoginPage() {
 
   return (
     <div className="w-full lg:grid lg:min-h-screen lg:grid-cols-2 xl:min-h-screen">
-      <div className="flex items-center justify-center py-12">
+      <div className="relative flex items-center justify-center py-12">
+        <div className="absolute right-4 top-4">
+          <ThemeToggle showLabel />
+        </div>
         <div className="mx-auto grid w-[350px] gap-6">
           <div className="grid gap-2 text-center">
             <h1 className="text-3xl font-bold font-headline">Iniciar Sesión</h1>

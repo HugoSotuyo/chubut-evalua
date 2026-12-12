@@ -54,8 +54,8 @@ import { RoleIcon } from "./role-icon";
 import { mockLogout } from "@/context/auth-context";
 import type { User } from "@/lib/types";
 import { useUsers } from "@/context/users-context";
-import { useMemo } from "react";
-import { useState } from "react";
+import { useMemo, useState } from "react";
+import { ThemeToggle } from "./theme-toggle";
 
 
 interface DashboardHeaderProps {
@@ -97,7 +97,7 @@ export function DashboardHeader({ user }: DashboardHeaderProps) {
 
 
   return (
-    <header className="flex h-14 items-center gap-4 border-b bg-muted/40 px-4 lg:h-[60px] lg:px-6">
+    <header className="flex h-14 items-center gap-4 border-b bg-card/90 backdrop-blur-sm px-4 lg:h-[60px] lg:px-6">
        <SidebarTrigger className="flex" />
       <div className="w-full flex-1">
         {showSearch && (
@@ -115,6 +115,7 @@ export function DashboardHeader({ user }: DashboardHeaderProps) {
           </form>
         )}
       </div>
+      <ThemeToggle className="h-9 w-9 shrink-0" />
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
           <Button variant="secondary" size="icon" className="rounded-full">
