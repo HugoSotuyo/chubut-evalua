@@ -2,7 +2,7 @@
 "use client";
 
 import { useRouter, useSearchParams } from "next/navigation";
-import { useState, useEffect, useMemo } from "react";
+import { useState, useEffect } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -11,7 +11,6 @@ import { Eye, EyeOff, HelpCircle } from "lucide-react";
 import { findUserByEmail, findUserByRole, lockUserAccount } from "@/lib/userService";
 import type { UserRole } from "@/lib/auth";
 import type { User } from "@/lib/types";
-import { useUsers } from "@/context/users-context";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogTrigger } from "@/components/ui/dialog";
 
 
@@ -23,16 +22,12 @@ export function LoginForm() {
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const { users } = useUsers();
 
   const [loginAttempts, setLoginAttempts] = useState(0);
   const [isLockedOut, setIsLockedOut] = useState(false);
   const [isForgotPassDialogOpen, setIsForgotPassDialogOpen] = useState(false);
 
-  const supportEmail = useMemo(() => {
-    const evaluator = users.find(u => u.role === 'Evaluador');
-    return evaluator ? evaluator.email : 'soporte@chubut.edu.ar';
-  }, [users]);
+  const supportEmail = "sotusolucionesdigitalesia@gmail.com";
 
 
   useEffect(() => {
