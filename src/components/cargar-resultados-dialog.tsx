@@ -6,6 +6,8 @@ import { useAuth } from "@/context/auth-context";
 import { useExams } from "@/context/exams-context";
 import { useResults } from "@/context/results-context";
 import { useSettings } from "@/context/settings-context";
+import { useSchools } from "@/context/schools-context";
+import { canUserSeeExam } from "@/lib/examsService";
 import { useToast } from "@/hooks/use-toast";
 import { Save } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -68,6 +70,7 @@ export function CargarResultadosDialog({ student, isOpen, onOpenChange }: Cargar
     const { exams } = useExams();
     const { addResult, resultExists } = useResults();
     const { settings } = useSettings();
+    const { schools } = useSchools();
     const { toast } = useToast();
 
     const [selectedExamId, setSelectedExamId] = useState<string>("");
@@ -86,9 +89,18 @@ export function CargarResultadosDialog({ student, isOpen, onOpenChange }: Cargar
             const getExamYear = (e: any) => e.schoolYear || e.created?.slice(0, 4) || "2024";
 
             if (user?.role === 'Docente') {
-                filtered = exams.filter(e => (e.status === 'Cerrado' || e.status === 'Abierto') && e.grade === user.grade && getExamYear(e) === studentYear);
+                filtered = exams.filter(e =>
+                    canUserSeeExam(e, user, schools) &&
+                    (e.status === 'Cerrado' || e.status === 'Abierto') &&
+                    e.grade === user.grade &&
+                    getExamYear(e) === studentYear
+                );
             } else {
-                filtered = exams.filter(e => e.status === 'Abierto' && getExamYear(e) === studentYear);
+                filtered = exams.filter(e =>
+                    canUserSeeExam(e, user, schools) &&
+                    e.status === 'Abierto' &&
+                    getExamYear(e) === studentYear
+                );
             }
 
             const studentHasTakenPromises = filtered.map(exam => resultExists(student.id, exam.id));

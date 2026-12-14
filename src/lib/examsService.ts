@@ -1,7 +1,7 @@
 
 import { initializeApp, getApps, FirebaseApp } from "firebase/app";
 import { getFirestore, collection, getDocs, addDoc, getCountFromServer, Firestore, doc, updateDoc, deleteDoc, query, where } from "firebase/firestore";
-import type { Exam } from "./types";
+import type { Exam, School, User } from "./types";
 
 const firebaseConfig = {
   projectId: process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID,
@@ -104,4 +104,95 @@ export async function deleteExamsByYear(schoolYear: string): Promise<{ deletedCo
     await Promise.all(deletePromises);
 
     return { deletedCount: examsToDelete.length };
+}
+
+export function getUserRegionName(user: User | null | undefined, schools: School[] = []): string | undefined {
+    if (!user) return undefined;
+    return (
+        user.region ||
+        (user.school?.startsWith("Región")
+            ? user.school
+            : schools.find((s) => s.name === user.school)?.region)
+    );
+}
+
+/**
+ * Regla centralizada de visibilidad de exámenes:
+ * - Evaluador / Administrador: ven todos los exámenes.
+ * - Si el examen fue creado por un Docente:
+ *   - Docente: solo ve los propios (createdById === user.id), nunca los de colegas.
+ *   - Director: solo ve los creados por docentes de su misma escuela.
+ *   - Referente: solo ve los de escuelas pertenecientes a su región.
+ * - Si el examen fue creado por un cargo superior (o legado sin autor):
+ *   - Docente: ve los de su grado (y región si fue creado por Referente).
+ *   - Director / Referente: mantienen alcance según región/escuela.
+ */
+export function canUserSeeExam(
+    exam: Exam,
+    user: User | null | undefined,
+    schools: School[] = []
+): boolean {
+    if (!user) return false;
+
+    if (user.role === "Evaluador" || user.role === "Administrador") {
+        return true;
+    }
+
+    const createdByDocente = exam.createdByRole === "Docente";
+
+    if (user.role === "Docente") {
+        if (createdByDocente) {
+            return !!exam.createdById && exam.createdById === user.id;
+        }
+        if (exam.createdByRole === "Referente" && exam.region) {
+            const docenteRegion = getUserRegionName(user, schools);
+            if (docenteRegion && exam.region !== docenteRegion) {
+                return false;
+            }
+        }
+        return exam.grade === user.grade;
+    }
+
+    if (user.role === "Director") {
+        if (createdByDocente) {
+            return !!user.school && exam.school === user.school;
+        }
+        if (exam.createdByRole === "Referente" && exam.region) {
+            const directorRegion = getUserRegionName(user, schools);
+            if (directorRegion && exam.region !== directorRegion) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    if (user.role === "Referente") {
+        const userRegion = getUserRegionName(user, schools);
+        if (!userRegion) return true;
+        const regionSchoolNames = new Set(
+            schools.filter((s) => s.region === userRegion).map((s) => s.name)
+        );
+        if (createdByDocente) {
+            if (exam.region) return exam.region === userRegion;
+            if (exam.school) return regionSchoolNames.has(exam.school);
+            return false;
+        }
+        if (exam.createdByRole === "Referente" && exam.region) {
+            return exam.region === userRegion;
+        }
+        return true;
+    }
+
+    return true;
+}
+
+export function canUserManageExam(exam: Exam, user: User | null | undefined): boolean {
+    if (!user) return false;
+    if (user.role === "Evaluador" || user.role === "Administrador" || user.role === "Referente") {
+        return true;
+    }
+    if (user.role === "Docente") {
+        return exam.createdByRole === "Docente" && !!exam.createdById && exam.createdById === user.id;
+    }
+    return false;
 }

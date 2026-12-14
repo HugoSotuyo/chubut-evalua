@@ -35,6 +35,11 @@ export type Exam = {
     fileDataUrl?: string;
     fileName?: string;
     schoolYear?: string;
+    createdById?: string;
+    createdByName?: string;
+    createdByRole?: UserRole;
+    school?: string;
+    region?: string;
 };
 
 export type Student = {

@@ -2,10 +2,12 @@
 "use client";
 
 import React, { createContext, useContext, useState, ReactNode, useEffect, useCallback } from 'react';
-import { getAllExams, addExam as addExamDb, updateExam as updateExamDb, deleteExam as deleteExamDb, toggleExamStatus as toggleExamStatusDb } from '@/lib/examsService';
+import { getAllExams, addExam as addExamDb, updateExam as updateExamDb, deleteExam as deleteExamDb, toggleExamStatus as toggleExamStatusDb, getUserRegionName } from '@/lib/examsService';
 import type { Exam } from '@/lib/types';
 import { useAuditLogs } from './audit-log-context';
 import { useSettings } from './settings-context';
+import { useAuth } from './auth-context';
+import { useSchools } from './schools-context';
 
 interface ExamsContextType {
   exams: Exam[];
@@ -24,6 +26,8 @@ export function ExamsProvider({ children }: { children: ReactNode }) {
   const [loading, setLoading] = useState(true);
   const { addAuditLog } = useAuditLogs();
   const { settings } = useSettings();
+  const { user } = useAuth();
+  const { schools } = useSchools();
 
   const refreshExams = useCallback(async () => {
     setLoading(true);
@@ -42,16 +46,21 @@ export function ExamsProvider({ children }: { children: ReactNode }) {
   }, [refreshExams]);
 
   const addExam = async (examData: Omit<Exam, 'id' | 'status'>) => {
+    const creatorRegion = user ? getUserRegionName(user, schools) : undefined;
     const examToSave: any = { 
       ...examData,
       schoolYear: examData.schoolYear || settings.currentSchoolYear,
+      createdById: examData.createdById || user?.id,
+      createdByName: examData.createdByName || user?.name,
+      createdByRole: examData.createdByRole || user?.role,
+      school: examData.school || user?.school,
+      region: examData.region || creatorRegion,
     };
-    if (examToSave.fileDataUrl === undefined) {
-      delete examToSave.fileDataUrl;
-    }
-    if (examToSave.fileName === undefined) {
-      delete examToSave.fileName;
-    }
+    Object.keys(examToSave).forEach((key) => {
+      if (examToSave[key] === undefined) {
+        delete examToSave[key];
+      }
+    });
 
     await addExamDb(examToSave);
     await addAuditLog({ action: "CREAR_EXAMEN", details: `Se creó el examen "${examData.name}"` });

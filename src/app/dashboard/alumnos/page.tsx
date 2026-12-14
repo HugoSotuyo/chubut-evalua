@@ -19,6 +19,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { useSearch } from "@/context/search-context";
 import { useSettings } from "@/context/settings-context";
 import { useSchools } from "@/context/schools-context";
+import { canUserSeeExam } from "@/lib/examsService";
 import type { Student, Result, Exam } from "@/lib/types";
 
 export default function AlumnosPage() {
@@ -53,21 +54,30 @@ export default function AlumnosPage() {
     return new Set(schools.filter((s) => s.region === userRegion).map((s) => s.name));
   }, [schools, userRegion]);
 
+  const visibleExams = useMemo(() => {
+    if (!user) return [];
+    return allExams.filter((e) => canUserSeeExam(e, user, schools));
+  }, [allExams, user, schools]);
+
+  const visibleExamIds = useMemo(() => {
+    return new Set(visibleExams.map((e) => e.id));
+  }, [visibleExams]);
+
   const examMap = useMemo(() => {
     const map = new Map<string, Exam>();
-    allExams.forEach((e) => {
+    visibleExams.forEach((e) => {
       map.set(e.id, e);
       map.set(e.name, e);
     });
     return map;
-  }, [allExams]);
+  }, [visibleExams]);
 
   const studentsWithResults = useMemo(() => {
     return allStudents.map((student) => ({
       ...student,
-      results: allResults.filter((r) => r.studentId === student.id),
+      results: allResults.filter((r) => r.studentId === student.id && visibleExamIds.has(r.examId)),
     }));
-  }, [allStudents, allResults]);
+  }, [allStudents, allResults, visibleExamIds]);
 
   const studentsInScope = useMemo(() => {
     if (!user) return [];
@@ -105,13 +115,13 @@ export default function AlumnosPage() {
     if (!user) return [];
     const baseExams =
       user.role === "Docente" && user.grade
-        ? allExams.filter((e) => e.grade === user.grade)
-        : allExams;
+        ? visibleExams.filter((e) => e.grade === user.grade)
+        : visibleExams;
     const fromBase = baseExams.map((e) => e.tema).filter(Boolean);
-    const fromAll = allExams.map((e) => e.tema).filter(Boolean);
+    const fromAll = visibleExams.map((e) => e.tema).filter(Boolean);
     const list = fromBase.length > 0 ? fromBase : fromAll;
     return [...new Set(list)].sort();
-  }, [allExams, user]);
+  }, [visibleExams, user]);
 
   // Helper to compute a student's performance (promedio and status) based on materiaFilter
   const getStudentPerformance = (student: Student & { results?: Result[] }) => {
@@ -644,7 +654,7 @@ export default function AlumnosPage() {
             ? (diagnosticStudent as any).results || allResults.filter((r) => r.studentId === diagnosticStudent.id)
             : []
         }
-        allExams={allExams}
+        allExams={visibleExams}
         initialMateria={materiaFilter}
         approvalThreshold={settings.approvalThreshold ?? 60}
         onOpenObservations={handleOpenObservations}

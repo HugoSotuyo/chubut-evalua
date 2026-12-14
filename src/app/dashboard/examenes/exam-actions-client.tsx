@@ -9,6 +9,8 @@ import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, 
 import { MoreHorizontal, Download, Eye } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { useExams } from "@/context/exams-context";
+import { useAuth } from "@/context/auth-context";
+import { canUserManageExam } from "@/lib/examsService";
 import type { Exam } from "@/lib/types";
 import type { UserRole } from "@/lib/auth";
 
@@ -23,6 +25,7 @@ export function ExamActionsClient({ exam, userRole, onEdit, onViewExam }: ExamAc
   const router = useRouter();
   const { toast } = useToast();
   const { deleteExam, toggleExamStatus } = useExams();
+  const { user } = useAuth();
   const [isAlertOpen, setIsAlertOpen] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
@@ -77,7 +80,9 @@ export function ExamActionsClient({ exam, userRole, onEdit, onViewExam }: ExamAc
     document.body.removeChild(link);
   };
 
-  const userCanManage = userRole === 'Evaluador' || userRole === 'Administrador' || userRole === 'Referente' || userRole === 'Docente';
+  const userCanManage = user
+    ? canUserManageExam(exam, user)
+    : (userRole === 'Evaluador' || userRole === 'Administrador' || userRole === 'Referente');
 
   return (
     <>

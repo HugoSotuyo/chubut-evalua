@@ -18,6 +18,7 @@ import { useResults } from "@/context/results-context"
 import { useSchools } from "@/context/schools-context"
 import { useStudents } from "@/context/students-context"
 import { useSettings } from "@/context/settings-context"
+import { canUserSeeExam } from "@/lib/examsService";
 import { ViewExamDialog } from "../examenes/view-exam-dialog";
 import { ExamOverviewSection, type ExamSummaryItem, type ExamBreakdownDetail } from "./exam-overview-section";
 import type { Exam } from "@/lib/types";
@@ -173,11 +174,16 @@ export default function AnalisisPage() {
         return Array.from(courseNames).sort();
     }, [studentsForFilterOptions]);
 
+    const visibleExams = useMemo(() => {
+        if (!user) return [];
+        return allExams.filter(e => canUserSeeExam(e, user, allSchools));
+    }, [allExams, user, allSchools]);
+
     const availableExams = useMemo(() => {
-        let examsToShow = allExams;
+        let examsToShow = visibleExams;
 
         if (user?.role === 'Docente' && user.grade) {
-            examsToShow = allExams.filter(e => e.grade === user.grade);
+            examsToShow = visibleExams.filter(e => e.grade === user.grade);
         }
 
         if (filters.grade !== 'all') {
@@ -189,7 +195,7 @@ export default function AnalisisPage() {
         examsToShow = examsToShow.filter(e => examIdsInYear.has(e.id));
 
         return examsToShow.map(e => ({ id: e.id, name: e.name })).sort((a, b) => a.name.localeCompare(b.name));
-    }, [allExams, user, filters.grade, resultsForFilterOptions]);
+    }, [visibleExams, user, filters.grade, resultsForFilterOptions]);
 
     const handleFilterChange = (filterName: keyof typeof filters, value: string) => {
         setFilters(prev => ({ ...prev, [filterName]: value }));
@@ -222,9 +228,9 @@ export default function AnalisisPage() {
     };
 
     const { dataAprobados, questionAnalysisData, examSummaryItems, resultsInContext } = useMemo(() => {
-        const existingExamIds = new Set(allExams.map(e => e.id));
-        const examByIdMap = new Map(allExams.map(e => [e.id, e]));
-        const examByNameMap = new Map(allExams.map(e => [e.name, e]));
+        const existingExamIds = new Set(visibleExams.map(e => e.id));
+        const examByIdMap = new Map(visibleExams.map(e => [e.id, e]));
+        const examByNameMap = new Map(visibleExams.map(e => [e.name, e]));
         let resultsBeforeExamFilter = allResults.filter(r => existingExamIds.has(r.examId));
 
         // 1. Role-based pre-filtering
@@ -436,7 +442,7 @@ export default function AnalisisPage() {
             bySchool: Record<string, { totalScore: number; totalMaxScore: number }>;
         }> = {};
 
-        const selectedExam = allExams.find(e => e.name === appliedFilters.exam);
+        const selectedExam = visibleExams.find(e => e.name === appliedFilters.exam);
 
         if (selectedExam) {
             const examResultsForQuestionAnalysis = filteredResults.filter(r => r.examId === selectedExam.id);
@@ -501,7 +507,7 @@ export default function AnalisisPage() {
         });
 
         return { dataAprobados, questionAnalysisData, examSummaryItems, resultsInContext: resultsBeforeExamFilter };
-    }, [appliedFilters, user, userRegion, allResults, allExams, allSchools, settings.currentSchoolYear]);
+    }, [appliedFilters, user, userRegion, allResults, visibleExams, allSchools, settings.currentSchoolYear]);
 
     const handleExport = () => {
         let csvContent = "";

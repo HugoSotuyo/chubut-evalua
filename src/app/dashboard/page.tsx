@@ -30,6 +30,7 @@ import { useResults } from "@/context/results-context";
 import { useAuth } from "@/context/auth-context";
 import { useSettings } from "@/context/settings-context";
 import { useSchools } from "@/context/schools-context";
+import { canUserSeeExam } from "@/lib/examsService";
 import { ViewExamDialog } from "./examenes/view-exam-dialog";
 import { GradeDistributionCard } from "./grade-distribution-card";
 import type { Exam } from "@/lib/types";
@@ -58,19 +59,23 @@ export default function Dashboard() {
 
         const getExamYear = (e: any) => e.schoolYear || e.created?.slice(0, 4) || "2024";
 
+        // Filtrar exámenes visibles para el usuario actual
+        const visibleExams = allExams.filter(e => canUserSeeExam(e, user, schools));
+        const visibleExamIds = new Set(visibleExams.map(e => e.id));
+
         // Filtrar datos para el ciclo lectivo actual
         const usersInYear = allUsers.filter(u => u.schoolYear === settings.currentSchoolYear);
         const studentsInYear = allStudents.filter(s => s.schoolYear === settings.currentSchoolYear);
-        const resultsInYear = allResults.filter(r => r.schoolYear === settings.currentSchoolYear);
+        const resultsInYear = allResults.filter(r => r.schoolYear === settings.currentSchoolYear && visibleExamIds.has(r.examId));
         
         const relevantExamIds = new Set(resultsInYear.map(r => r.examId));
-        const examsInYear = allExams.filter(e => relevantExamIds.has(e.id) || getExamYear(e) === settings.currentSchoolYear);
+        const examsInYear = visibleExams.filter(e => relevantExamIds.has(e.id) || getExamYear(e) === settings.currentSchoolYear);
 
         if (user.role === 'Director') {
             const schoolStudents = studentsInYear.filter(s => s.school === user.school);
             const schoolResults = resultsInYear.filter(r => r.school === user.school);
             const schoolRelevantExamIds = new Set(schoolResults.map(r => r.examId));
-            const schoolExams = allExams.filter(e => schoolRelevantExamIds.has(e.id) || getExamYear(e) === settings.currentSchoolYear);
+            const schoolExams = visibleExams.filter(e => schoolRelevantExamIds.has(e.id) || getExamYear(e) === settings.currentSchoolYear);
             const schoolTeachers = usersInYear.filter(u => u.school === user.school && u.role === 'Docente');
             return { users: schoolTeachers, students: schoolStudents, exams: schoolExams, results: schoolResults };
         }
@@ -81,7 +86,7 @@ export default function Dashboard() {
             const regionStudents = studentsInYear.filter(s => regionSchoolNames.has(s.school));
             const regionResults = resultsInYear.filter(r => regionSchoolNames.has(r.school));
             const regionRelevantExamIds = new Set(regionResults.map(r => r.examId));
-            const regionExams = allExams.filter(e => regionRelevantExamIds.has(e.id) || getExamYear(e) === settings.currentSchoolYear);
+            const regionExams = visibleExams.filter(e => regionRelevantExamIds.has(e.id) || getExamYear(e) === settings.currentSchoolYear);
             const regionUsers = usersInYear.filter(u => regionSchoolNames.has(u.school) || (u.role === 'Referente' && (u.region === userRegion || u.school === userRegion)));
             return { users: regionUsers, students: regionStudents, exams: regionExams, results: regionResults };
         }
@@ -97,7 +102,7 @@ export default function Dashboard() {
                 r.grade === user.grade && 
                 r.course === user.course
             );
-            const courseExams = allExams.filter(e => e.grade === user.grade && getExamYear(e) === settings.currentSchoolYear);
+            const courseExams = visibleExams.filter(e => e.grade === user.grade && getExamYear(e) === settings.currentSchoolYear);
             return { users: allUsers, students: courseStudents, exams: courseExams, results: courseResults };
         }
 

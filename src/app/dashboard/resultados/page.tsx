@@ -24,6 +24,7 @@ import { useToast } from "@/hooks/use-toast"
 import { useStudents } from "@/context/students-context"
 import { useSchools } from "@/context/schools-context"
 import { useSettings } from "@/context/settings-context"
+import { canUserSeeExam } from "@/lib/examsService"
 
 type Filters = {
     exam: string;
@@ -102,19 +103,28 @@ export default function ResultadosPage() {
         return allResults.filter(r => r.schoolYear === filters.schoolYear);
     }, [allResults, filters.schoolYear]);
 
+    const visibleExams = useMemo(() => {
+        if (!user) return [];
+        return exams.filter(e => canUserSeeExam(e, user, schools));
+    }, [exams, user, schools]);
+
+    const visibleExamIds = useMemo(() => {
+        return new Set(visibleExams.map(e => e.id));
+    }, [visibleExams]);
+
     const availableExams = useMemo(() => {
         if (user?.role === 'Docente' && user.grade) {
-            const examNames = new Set(exams.filter(e => e.grade === user.grade).map(e => e.name));
+            const examNames = new Set(visibleExams.filter(e => e.grade === user.grade).map(e => e.name));
             return Array.from(examNames).sort();
         }
         if (user?.role === 'Referente') {
-            const regionResults = resultsForFilterOptions.filter(r => regionSchoolNames.has(r.school));
+            const regionResults = resultsForFilterOptions.filter(r => regionSchoolNames.has(r.school) && visibleExamIds.has(r.examId));
             const examNames = new Set(regionResults.map(r => r.examName));
             return Array.from(examNames).sort();
         }
-        const examNames = new Set(resultsForFilterOptions.map(r => r.examName));
+        const examNames = new Set(resultsForFilterOptions.filter(r => visibleExamIds.has(r.examId)).map(r => r.examName));
         return Array.from(examNames).sort();
-    }, [resultsForFilterOptions, exams, user, regionSchoolNames]);
+    }, [resultsForFilterOptions, visibleExams, visibleExamIds, user, regionSchoolNames]);
 
 
     const availableSchools = useMemo(() => {
@@ -149,7 +159,7 @@ export default function ResultadosPage() {
     const filteredResults = useMemo(() => {
         if (!user) return [];
 
-        let results = allResults;
+        let results = allResults.filter(r => visibleExamIds.has(r.examId));
 
         // Role-based pre-filtering.
         if (user.role === "Director") {
@@ -208,7 +218,7 @@ export default function ResultadosPage() {
         }
 
         return results.sort((a, b) => a.examName.localeCompare(b.examName));
-    }, [allResults, appliedFilters, searchTerm, user, settings.currentSchoolYear]);
+    }, [allResults, visibleExamIds, appliedFilters, searchTerm, user, settings.currentSchoolYear, regionSchoolNames]);
 
     const handleFilterChange = <K extends keyof Filters>(filterName: K, value: Filters[K]) => {
         setFilters(prev => ({...prev, [filterName]: value}));

@@ -34,6 +34,7 @@ import type { Exam, Result } from "@/lib/types"
 import { useSettings } from '@/context/settings-context';
 import { useResults } from '@/context/results-context';
 import { useSchools } from '@/context/schools-context';
+import { canUserSeeExam } from '@/lib/examsService';
 
 
 const questionSchema = z.object({
@@ -138,7 +139,7 @@ export default function ExamenesPage() {
 
   const filteredExams = useMemo(() => {
     if (!user) return [];
-    let exams = allExams;
+    let exams = allExams.filter(exam => canUserSeeExam(exam, user, schools));
     
     // Filtrar por ciclo lectivo
     if (schoolYearFilter !== "all") {
@@ -155,7 +156,10 @@ export default function ExamenesPage() {
         exams = exams.filter(exam => exam.grade === user.grade);
     }
     if (user.role === 'Director') {
-        exams = exams.filter(exam => exam.status === 'Cerrado');
+        exams = exams.filter(exam =>
+            exam.status === 'Cerrado' ||
+            (exam.createdByRole === 'Docente' && exam.school === user.school)
+        );
     }
     
     if (searchTerm) {
@@ -163,7 +167,7 @@ export default function ExamenesPage() {
     }
 
     return exams.sort((a, b) => b.created.localeCompare(a.created));
-  }, [allExams, user, searchTerm, schoolYearFilter, allResults]);
+  }, [allExams, user, schools, searchTerm, schoolYearFilter, allResults]);
 
   const handleOpenEditDialog = (exam: Exam) => {
     setEditingExam(exam);
@@ -339,15 +343,34 @@ export default function ExamenesPage() {
                   filteredExams.map((exam) => (
                     <TableRow key={exam.id}>
                     <TableCell className="font-medium">
-                      <button
-                        type="button"
-                        onClick={() => handleOpenViewDialog(exam)}
-                        className="group inline-flex items-center gap-1.5 font-medium hover:text-primary transition-colors text-left"
-                        title="Ver consignas y dificultad de las preguntas"
-                      >
-                        <span className="group-hover:underline">{exam.name}</span>
-                        <Eye className="h-3.5 w-3.5 text-muted-foreground opacity-60 group-hover:opacity-100 group-hover:text-primary shrink-0" />
-                      </button>
+                      <div className="flex flex-col gap-1">
+                        <button
+                          type="button"
+                          onClick={() => handleOpenViewDialog(exam)}
+                          className="group inline-flex items-center gap-1.5 font-medium hover:text-primary transition-colors text-left"
+                          title="Ver consignas y dificultad de las preguntas"
+                        >
+                          <span className="group-hover:underline">{exam.name}</span>
+                          <Eye className="h-3.5 w-3.5 text-muted-foreground opacity-60 group-hover:opacity-100 group-hover:text-primary shrink-0" />
+                        </button>
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          {exam.createdByRole === 'Docente' ? (
+                            user.role === 'Docente' && exam.createdById === user.id ? (
+                              <Badge variant="outline" className="text-[10px] px-1.5 py-0 border-primary/40 text-primary">
+                                Propio
+                              </Badge>
+                            ) : (
+                              <Badge variant="secondary" className="text-[10px] px-1.5 py-0 font-normal">
+                                Docente: {exam.createdByName || 'Docente'}{exam.school ? ` · ${exam.school}` : ''}
+                              </Badge>
+                            )
+                          ) : exam.createdByRole ? (
+                            <Badge variant="outline" className="text-[10px] px-1.5 py-0 text-muted-foreground font-normal">
+                              Institucional ({exam.createdByRole})
+                            </Badge>
+                          ) : null}
+                        </div>
+                      </div>
                     </TableCell>
                     <TableCell>{exam.tema}</TableCell>
                     <TableCell>{exam.grade}</TableCell>
