@@ -229,9 +229,9 @@ export default function ResultadosPage() {
     }
     
     const handleExport = () => {
-        const headers = ["ID", "Alumno", "Examen", "Escuela", "Grado", "Curso", "Nota", "Estado", "Ciclo Lectivo"];
+        const headers = ["Alumno", "Examen", "Escuela", "Grado", "Curso", "Nota", "Estado", "Ciclo Lectivo"];
         const rows = filteredResults.map(res => 
-            [res.id, res.studentName, res.examName, res.school, res.grade, res.course, (res.score / 10).toFixed(2), res.status, res.schoolYear].join(';')
+            [res.studentName, res.examName, res.school, res.grade, res.course, (res.score / 10).toFixed(2), res.status, res.schoolYear].join(';')
         );
         
         const bom = "﻿";

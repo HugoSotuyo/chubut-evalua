@@ -30,10 +30,14 @@ import { useResults } from "@/context/results-context";
 import { useAuth } from "@/context/auth-context";
 import { useSettings } from "@/context/settings-context";
 import { useSchools } from "@/context/schools-context";
+import { useObservations } from "@/context/observations-context";
 import { canUserSeeExam } from "@/lib/examsService";
 import { ViewExamDialog } from "./examenes/view-exam-dialog";
 import { GradeDistributionCard } from "./grade-distribution-card";
-import type { Exam } from "@/lib/types";
+import { FailedStudentsCard } from "./failed-students-card";
+import { StudentDiagnosticDialog } from "./alumnos/student-diagnostic-dialog";
+import { StudentObservationsDialog } from "./alumnos/student-observations-dialog";
+import type { Exam, Student } from "@/lib/types";
 
 export default function Dashboard() {
     const { user } = useAuth();
@@ -43,15 +47,42 @@ export default function Dashboard() {
     const { results: allResults } = useResults();
     const { settings } = useSettings();
     const { schools } = useSchools();
+    const { observations: allObservations } = useObservations();
 
     const [viewingExam, setViewingExam] = useState<Exam | null>(null);
     const [isViewDialogOpen, setIsViewDialogOpen] = useState(false);
+
+    const [diagnosticStudent, setDiagnosticStudent] = useState<Student | null>(null);
+    const [diagnosticResultId, setDiagnosticResultId] = useState<string | undefined>(undefined);
+    const [isDiagnosticOpen, setIsDiagnosticOpen] = useState(false);
+    const [observationsStudent, setObservationsStudent] = useState<Student | null>(null);
+    const [isObservationsOpen, setIsObservationsOpen] = useState(false);
 
     const isOverviewRole = user?.role === 'Evaluador' || user?.role === 'Administrador' || user?.role === 'Referente';
 
     const handleOpenExamStats = (exam: Exam) => {
         setViewingExam(exam);
         setIsViewDialogOpen(true);
+    };
+
+    const handleOpenDiagnostic = (student: Student, resultId?: string) => {
+        setIsObservationsOpen(false);
+        setDiagnosticStudent(student);
+        setDiagnosticResultId(resultId);
+        setIsDiagnosticOpen(true);
+    };
+
+    const handleOpenObservations = (student: Student) => {
+        setIsDiagnosticOpen(false);
+        setObservationsStudent(student);
+        setIsObservationsOpen(true);
+    };
+
+    const handleBackToDiagnostic = () => {
+        if (!observationsStudent) return;
+        setIsObservationsOpen(false);
+        setDiagnosticStudent(observationsStudent);
+        setIsDiagnosticOpen(true);
     };
 
     const filteredData = useMemo(() => {
@@ -243,7 +274,7 @@ export default function Dashboard() {
             approvalThreshold={settings.approvalThreshold ?? 60}
           />
 
-          {/* Tarjeta de Estadisticas de Examenes (Evaluador, Administrador, Referente) vs Resultados Recientes (Director, Docente) */}
+          {/* Tarjeta lateral: Estadísticas de Exámenes (Evaluador/Admin/Referente), Alumnos Desaprobados (Docente) o Resultados Recientes (Director) */}
           {isOverviewRole ? (
             <Card className="flex flex-col">
               <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-3">
@@ -405,6 +436,16 @@ export default function Dashboard() {
                 )}
               </CardContent>
             </Card>
+          ) : user.role === 'Docente' ? (
+            <FailedStudentsCard
+              students={filteredData.students}
+              results={filteredData.results}
+              exams={filteredData.exams}
+              approvalThreshold={settings.approvalThreshold ?? 60}
+              schoolYear={settings.currentSchoolYear}
+              onOpenDiagnostic={handleOpenDiagnostic}
+              onOpenObservations={handleOpenObservations}
+            />
           ) : (
             <Card>
               <CardHeader>
@@ -453,6 +494,41 @@ export default function Dashboard() {
         isOpen={isViewDialogOpen}
         onOpenChange={setIsViewDialogOpen}
         results={viewingExam ? filteredData.results.filter((r) => r.examId === viewingExam.id) : []}
+      />
+
+      {/* Modal de Diagnóstico Individual (desde Alumnos Desaprobados del Docente) */}
+      <StudentDiagnosticDialog
+        student={diagnosticStudent}
+        isOpen={isDiagnosticOpen}
+        onOpenChange={setIsDiagnosticOpen}
+        studentResults={
+          diagnosticStudent
+            ? filteredData.results.filter((r) => r.studentId === diagnosticStudent.id)
+            : []
+        }
+        allExams={filteredData.exams}
+        initialResultId={diagnosticResultId}
+        approvalThreshold={settings.approvalThreshold ?? 60}
+        onOpenObservations={handleOpenObservations}
+        observationsCount={
+          diagnosticStudent
+            ? allObservations.filter((o) => o.studentId === diagnosticStudent.id).length
+            : 0
+        }
+      />
+
+      {/* Modal de Ficha de Observaciones y Asistencia */}
+      <StudentObservationsDialog
+        student={observationsStudent}
+        isOpen={isObservationsOpen}
+        onOpenChange={setIsObservationsOpen}
+        studentResults={
+          observationsStudent
+            ? filteredData.results.filter((r) => r.studentId === observationsStudent.id)
+            : []
+        }
+        approvalThreshold={settings.approvalThreshold ?? 60}
+        onBackToDiagnostic={handleBackToDiagnostic}
       />
     </div>
   );

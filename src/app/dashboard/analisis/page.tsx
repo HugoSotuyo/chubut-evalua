@@ -7,7 +7,7 @@ import { useSearchParams } from "next/navigation"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
-import { FileDown, Filter, Printer } from "lucide-react"
+import { FileDown, Filter, Printer, Eye } from "lucide-react"
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer, LabelList, Cell, ReferenceLine } from 'recharts';
 import { Label } from "@/components/ui/label";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -20,7 +20,7 @@ import { useStudents } from "@/context/students-context"
 import { useSettings } from "@/context/settings-context"
 import { canUserSeeExam } from "@/lib/examsService";
 import { ViewExamDialog } from "../examenes/view-exam-dialog";
-import { ExamOverviewSection, type ExamSummaryItem, type ExamBreakdownDetail } from "./exam-overview-section";
+import { ExamOverviewSection, SingleExamSummarySection, type ExamSummaryItem, type ExamBreakdownDetail } from "./exam-overview-section";
 import type { Exam } from "@/lib/types";
 
 export default function AnalisisPage() {
@@ -522,9 +522,13 @@ export default function AnalisisPage() {
         });
         csvContent += '\n\n';
 
+        const itemsToExport = appliedFilters.exam !== "all"
+            ? examSummaryItems.filter(item => item.examName === appliedFilters.exam)
+            : examSummaryItems;
+
         csvContent += "Análisis por Examen\n";
         csvContent += ["Materia", "Examen", "Grado", "Rendimiento (%)", "% Aprobados", "% Desaprobados", "Alumnos", "Puntaje Total Obtenido", "Puntaje Máximo Total"].join(';') + '\n';
-        examSummaryItems.forEach(item => {
+        itemsToExport.forEach(item => {
             csvContent += [
                 item.tema || "-",
                 item.examName,
@@ -806,19 +810,31 @@ export default function AnalisisPage() {
                 </CardContent>
             </Card>
 
-            <ExamOverviewSection
-                items={examSummaryItems}
-                approvalThreshold={settings.approvalThreshold ?? 60}
-                userRole={user.role}
-                selectedExamName={appliedFilters.exam}
-                onSelectExam={handleSelectExamFromOverview}
-                onInspectExam={handleInspectExam}
-                onPrint={handlePrint}
-            />
+            {appliedFilters.exam === "all" ? (
+                <ExamOverviewSection
+                    items={examSummaryItems}
+                    approvalThreshold={settings.approvalThreshold ?? 60}
+                    userRole={user.role}
+                    selectedExamName={appliedFilters.exam}
+                    onSelectExam={handleSelectExamFromOverview}
+                    onInspectExam={handleInspectExam}
+                    onPrint={handlePrint}
+                />
+            ) : (
+                <SingleExamSummarySection
+                    examName={appliedFilters.exam}
+                    examObj={visibleExams.find((e) => e.name === appliedFilters.exam)}
+                    summaryItem={examSummaryItems.find((i) => i.examName === appliedFilters.exam)}
+                    questionStats={questionAnalysisData}
+                    approvalThreshold={settings.approvalThreshold ?? 60}
+                    onClearExam={() => handleSelectExamFromOverview("all")}
+                    onInspectExam={handleInspectExam}
+                />
+            )}
 
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
                 <Card id="analisis-pregunta-card">
-                    <CardHeader className="flex flex-row items-start justify-between">
+                    <CardHeader className="flex flex-row items-start justify-between gap-2">
                         <div>
                             <CardTitle>
                                 Análisis por Pregunta
@@ -826,10 +842,26 @@ export default function AnalisisPage() {
                             </CardTitle>
                             <CardDescription>Rendimiento promedio por pregunta en el examen seleccionado.</CardDescription>
                         </div>
-                        <Button variant="outline" size="icon" className="no-print" onClick={() => handlePrint('analisis-pregunta-card')}>
-                            <Printer className="h-4 w-4" />
-                            <span className="sr-only">Imprimir</span>
-                        </Button>
+                        <div className="flex items-center gap-1.5 no-print shrink-0">
+                            {appliedFilters.exam !== 'all' && (() => {
+                                const activeExamObj = visibleExams.find((e) => e.name === appliedFilters.exam);
+                                return activeExamObj ? (
+                                    <Button
+                                        variant="outline"
+                                        size="icon"
+                                        onClick={() => handleInspectExam(activeExamObj)}
+                                        title="Ver consignas del examen"
+                                    >
+                                        <Eye className="h-4 w-4" />
+                                        <span className="sr-only">Ver consignas</span>
+                                    </Button>
+                                ) : null;
+                            })()}
+                            <Button variant="outline" size="icon" onClick={() => handlePrint('analisis-pregunta-card')} title="Imprimir">
+                                <Printer className="h-4 w-4" />
+                                <span className="sr-only">Imprimir</span>
+                            </Button>
+                        </div>
                     </CardHeader>
                     <CardContent className="space-y-4">
                         {questionAnalysisData.length > 0 ? (

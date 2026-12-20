@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useMemo } from "react";
+import { useState, useMemo, useEffect } from "react";
 import { format, parseISO } from "date-fns";
 import { es } from "date-fns/locale";
 import {
@@ -46,6 +46,7 @@ interface StudentDiagnosticDialogProps {
   studentResults: Result[];
   allExams: Exam[];
   initialMateria?: string;
+  initialResultId?: string;
   approvalThreshold?: number;
   onOpenObservations?: (student: Student) => void;
   observationsCount?: number;
@@ -70,6 +71,7 @@ export function StudentDiagnosticDialog({
   studentResults,
   allExams,
   initialMateria,
+  initialResultId,
   approvalThreshold = 60,
   onOpenObservations,
   observationsCount = 0,
@@ -95,9 +97,16 @@ export function StudentDiagnosticDialog({
   }, [studentResults]);
 
   // Set initial selected result when candidate results change or dialog opens
-  useMemo(() => {
+  useEffect(() => {
+    if (!isOpen) return;
+
     if (candidateResults.length === 0) {
       setSelectedResultId("");
+      return;
+    }
+
+    if (initialResultId && candidateResults.some((r) => r.id === initialResultId)) {
+      setSelectedResultId(initialResultId);
       return;
     }
 
@@ -114,11 +123,10 @@ export function StudentDiagnosticDialog({
     }
 
     // Fallback to first result or keep current if valid
-    const currentStillValid = candidateResults.some((r) => r.id === selectedResultId);
-    if (!currentStillValid) {
-      setSelectedResultId(candidateResults[0].id);
-    }
-  }, [candidateResults, initialMateria, examMap, selectedResultId]);
+    setSelectedResultId((prev) =>
+      candidateResults.some((r) => r.id === prev) ? prev : candidateResults[0].id
+    );
+  }, [isOpen, candidateResults, initialResultId, initialMateria, examMap]);
 
   const activeResult = useMemo(() => {
     return candidateResults.find((r) => r.id === selectedResultId) || candidateResults[0] || null;

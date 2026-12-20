@@ -18,7 +18,7 @@ import {
   TooltipProvider,
   TooltipTrigger,
 } from "@/components/ui/tooltip";
-import { ArrowUpDown, BarChart3, Eye, Printer, Sparkles, X } from "lucide-react";
+import { ArrowLeft, ArrowUpDown, BarChart3, Eye, Printer, Sparkles, X } from "lucide-react";
 import type { Exam, UserRole } from "@/lib/types";
 
 export type ExamBreakdownDetail = {
@@ -608,6 +608,181 @@ export function ExamOverviewSection({
           )}
         </CardContent>
       </Card>
+    </div>
+  );
+}
+
+export type SingleExamQuestionMetric = {
+  name: string;
+  Rendimiento: number;
+};
+
+interface SingleExamSummarySectionProps {
+  examName: string;
+  examObj?: Exam;
+  summaryItem?: ExamSummaryItem;
+  questionStats: SingleExamQuestionMetric[];
+  approvalThreshold: number;
+  onClearExam: () => void;
+  onInspectExam: (exam: Exam) => void;
+}
+
+export function SingleExamSummarySection({
+  examName,
+  examObj,
+  summaryItem,
+  questionStats,
+  approvalThreshold,
+  onClearExam,
+  onInspectExam,
+}: SingleExamSummarySectionProps) {
+  const { worstQuestion, bestQuestion, worstConsigna, bestConsigna } = useMemo(() => {
+    if (!questionStats || questionStats.length === 0) {
+      return { worstQuestion: null, bestQuestion: null, worstConsigna: "", bestConsigna: "" };
+    }
+    const sorted = [...questionStats].sort((a, b) => a.Rendimiento - b.Rendimiento);
+    const worst = sorted[0];
+    const best = sorted[sorted.length - 1];
+
+    const getConsigna = (qLabel: string) => {
+      const match = qLabel.match(/(\d+)/);
+      if (!match || !examObj?.questions) return "";
+      const idx = parseInt(match[1], 10) - 1;
+      return examObj.questions[idx]?.consigna || "";
+    };
+
+    return {
+      worstQuestion: worst,
+      bestQuestion: best,
+      worstConsigna: getConsigna(worst.name),
+      bestConsigna: getConsigna(best.name),
+    };
+  }, [questionStats, examObj]);
+
+  const tema = summaryItem?.tema || examObj?.tema || "";
+  const grade = summaryItem?.grade || examObj?.grade || "";
+  const totalStudents = summaryItem?.totalStudents ?? 0;
+  const rendimiento = summaryItem?.rendimiento ?? 0;
+  const aprobadosPct = summaryItem?.aprobadosPct ?? 0;
+  const aprobadosCount = summaryItem?.aprobadosCount ?? 0;
+  const desaprobadosCount = summaryItem?.desaprobadosCount ?? 0;
+
+  const perfStyle = getPerformanceStyle(rendimiento);
+
+  return (
+    <div className="space-y-4">
+      {/* Barra de contexto del examen seleccionado */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-lg border bg-card p-4 shadow-sm">
+        <div className="space-y-1">
+          <div className="flex items-center gap-2 flex-wrap">
+            {tema && (
+              <Badge
+                variant="secondary"
+                className="bg-primary/15 text-primary border-primary/20 font-semibold text-xs"
+              >
+                {tema}
+              </Badge>
+            )}
+            <span className="text-base sm:text-lg font-bold text-foreground">{examName}</span>
+            {grade && (
+              <Badge variant="outline" className="text-xs font-medium">
+                {grade}
+              </Badge>
+            )}
+          </div>
+          <p className="text-xs text-muted-foreground">
+            Análisis detallado de un examen particular · {totalStudents} alumno{totalStudents !== 1 ? "s" : ""} evaluado{totalStudents !== 1 ? "s" : ""} según los filtros aplicados.
+          </p>
+        </div>
+
+        <div className="flex items-center gap-2 flex-wrap no-print shrink-0">
+          {examObj && (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => onInspectExam(examObj)}
+              className="h-8 text-xs gap-1.5"
+            >
+              <Eye className="h-3.5 w-3.5 text-primary" />
+              Ver consignas
+            </Button>
+          )}
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            onClick={onClearExam}
+            className="h-8 text-xs gap-1.5 text-primary hover:text-primary hover:bg-primary/10"
+          >
+            <ArrowLeft className="h-3.5 w-3.5" />
+            Volver a todos los exámenes
+          </Button>
+        </div>
+      </div>
+
+      {/* 4 Tarjetas KPI propias del examen */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        {/* KPI 1: Rendimiento Promedio */}
+        <Card>
+          <CardContent className="p-5 space-y-1">
+            <div className={`text-3xl font-bold tracking-tight ${totalStudents > 0 ? perfStyle.textClass : "text-muted-foreground"}`}>
+              {totalStudents > 0 ? `${rendimiento.toFixed(1)}%` : "-"}
+            </div>
+            <div className="text-sm font-semibold text-foreground">Rendimiento Promedio</div>
+            <p className="text-xs text-muted-foreground">
+              {totalStudents > 0
+                ? `${totalStudents} alumno${totalStudents !== 1 ? "s" : ""} evaluado${totalStudents !== 1 ? "s" : ""}`
+                : "Sin evaluaciones en este filtro"}
+            </p>
+          </CardContent>
+        </Card>
+
+        {/* KPI 2: Aprobados / Desaprobados */}
+        <Card>
+          <CardContent className="p-5 space-y-1">
+            <div className="text-3xl font-bold tracking-tight text-foreground">
+              {totalStudents > 0 ? `${aprobadosPct.toFixed(0)}%` : "-"}
+            </div>
+            <div className="text-sm font-semibold text-foreground">Tasa de Aprobación</div>
+            <p className="text-xs text-muted-foreground">
+              {totalStudents > 0
+                ? `${aprobadosCount} aprob. · ${desaprobadosCount} desap. (≥${approvalThreshold}%)`
+                : `Umbral de aprobación ${approvalThreshold}%`}
+            </p>
+          </CardContent>
+        </Card>
+
+        {/* KPI 3: Pregunta de Mayor Dificultad */}
+        <Card className={worstQuestion && worstQuestion.Rendimiento < 50 ? "border-red-500/30 bg-red-500/5" : ""}>
+          <CardContent className="p-5 space-y-1">
+            <div className={`text-3xl font-bold tracking-tight ${worstQuestion ? (worstQuestion.Rendimiento < 50 ? "text-red-600 dark:text-red-400" : worstQuestion.Rendimiento <= 75 ? "text-amber-600 dark:text-amber-400" : "text-emerald-600 dark:text-emerald-400") : "text-muted-foreground"}`}>
+              {worstQuestion ? `${worstQuestion.Rendimiento.toFixed(1)}%` : "-"}
+            </div>
+            <div className="text-sm font-semibold text-foreground">
+              Mayor Dificultad{worstQuestion ? ` · ${worstQuestion.name}` : ""}
+            </div>
+            <p className="text-xs text-muted-foreground truncate" title={worstConsigna || "Pregunta con menor rendimiento"}>
+              {worstConsigna || "Pregunta con menor rendimiento"}
+            </p>
+          </CardContent>
+        </Card>
+
+        {/* KPI 4: Pregunta de Mayor Dominio */}
+        <Card>
+          <CardContent className="p-5 space-y-1">
+            <div className="text-3xl font-bold tracking-tight text-emerald-600 dark:text-emerald-400">
+              {bestQuestion ? `${bestQuestion.Rendimiento.toFixed(1)}%` : "-"}
+            </div>
+            <div className="text-sm font-semibold text-foreground">
+              Mayor Dominio{bestQuestion ? ` · ${bestQuestion.name}` : ""}
+            </div>
+            <p className="text-xs text-muted-foreground truncate" title={bestConsigna || "Pregunta con mejor rendimiento"}>
+              {bestConsigna || "Pregunta con mejor rendimiento"}
+            </p>
+          </CardContent>
+        </Card>
+      </div>
     </div>
   );
 }
